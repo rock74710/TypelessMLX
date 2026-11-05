@@ -30,7 +30,7 @@ li{margin:.4rem 0}
 <div class="box">
 <strong>結論（先看這段）</strong>
 <ul>
-<li><strong>兩個 TEA 模型都已接好，可以在設定裡選。</strong> 預設值仍是 Breeze-ASR-25，沒有變動。</li>
+<li><strong>兩個 TEA 模型都已接好，可以在設定裡選。</strong> 預設模型設定完全沒有變動（程式內建預設仍是 macos-speech）。</li>
 <li><strong>速度主張成立。</strong> 同一段 7.5 秒音檔，熱機後 Breeze 要 0.90 秒，TEA mini 只要 0.20 秒，TEA 完整版 0.47 秒。這修正了前一份評估報告「速度查不到證據」的結論。</li>
 <li><strong>記憶體：mini 比 Breeze 省一點，完整版多一倍。</strong> 峰值分別是 2.19、2.33、4.71 GiB。</li>
 <li><strong>發現兩個必須處理的問題，都已修好：</strong>輸出確實夾帶看不見的字元；原本的提示詞會讓 TEA 把英文拆開成「m l x」。</li>
@@ -45,7 +45,7 @@ li{margin:.4rem 0}
 <table>
 <thead><tr><th>模型</th><th>7.5 秒音檔</th><th>約 5 秒音檔</th><th>首次（含載入）</th><th>記憶體峰值</th><th>磁碟</th></tr></thead>
 <tbody>
-<tr><td>Breeze-ASR-25 8-bit（目前預設）</td><td class="n">0.90 秒</td><td class="n">0.81 秒</td><td class="n">2.83 秒</td><td class="n">2.33 GiB</td><td class="n">1.5 GB</td></tr>
+<tr><td>Breeze-ASR-25 8-bit（目前的比較基準）</td><td class="n">0.90 秒</td><td class="n">0.81 秒</td><td class="n">2.83 秒</td><td class="n">2.33 GiB</td><td class="n">1.5 GB</td></tr>
 <tr><td>TEA-ASR-1.1-mini</td><td class="n best">0.20 秒</td><td class="n best">0.17 秒</td><td class="n">3.14 秒</td><td class="n best">2.19 GiB</td><td class="n">1.6 GB</td></tr>
 <tr><td>TEA-ASR-1.1（完整版）</td><td class="n">0.47 秒</td><td class="n">0.41 秒</td><td class="n">2.50 秒</td><td class="n">4.71 GiB</td><td class="n">4.1 GB</td></tr>
 </tbody>
