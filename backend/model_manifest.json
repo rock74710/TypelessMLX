@@ -101,6 +101,28 @@
       }
     }
   },
+  "local_models": {
+    "tea-asr-11-q5": {
+      "model_type": "qwen3",
+      "path": "~/.local/share/typelessmlx/models/tea-asr-11-mlx-q5",
+      "source_model_id": "tea-asr-11",
+      "source_repo_id": "JacobLinCool/TEA-ASR-1.1",
+      "source_revision": "bda08df76d4fd6b487b4a1dd7f0bddf8541696f8",
+      "revision": "local:tea-asr-11-q5:bda08df76d4fd6b487b4a1dd7f0bddf8541696f8:q5-g64-affine",
+      "quantization": {"bits": 5, "group_size": 64, "mode": "affine", "dtype": "bfloat16"},
+      "transcribe_options": {"language": "Chinese"},
+      "required_files": {
+        "added_tokens.json": {"size": 1566, "algorithm": "sha256", "digest": "de40784677cbd1843cabe5fbee078c7e042cd0b62155f0810af5a13842e5722a"},
+        "config.json": {"size": 7260, "algorithm": "sha256", "digest": "7e148db9ece47b8feda3d72bd8d511091ef837044320db4739eee891f1fe441b"},
+        "generation_config.json": {"size": 200, "algorithm": "sha256", "digest": "c82553802c5a4871569fcc8f155b529a7188a2abc71e2616b029fb4494fa26ff"},
+        "model.safetensors": {"size": 1818138127, "algorithm": "sha256", "digest": "4c06a166793c1fe7912ad7b113de1ffc47f883954a855765d48455d973adc36a"},
+        "preprocessor_config.json": {"size": 357, "algorithm": "sha256", "digest": "0443a40d411d3caad769e7b59971fa6eae75926ed4b7e337e60da909eb38c1f7"},
+        "special_tokens_map.json": {"size": 1008, "algorithm": "sha256", "digest": "7b376c510ccf9d88bb9bbee41dfc5052122e16e0dec1124a8d8983c59259a9f3"},
+        "tokenizer.json": {"size": 5695379, "algorithm": "sha256", "digest": "cd76abfab7f2edf5346061f556310d8c06e28e067c99c176fbc2ba304a14b1df"},
+        "tokenizer_config.json": {"size": 12517, "algorithm": "sha256", "digest": "7f335cbd3b6f1036808e23613c1c1919f8d5570c11cb55420e5094e036f45669"}
+      }
+    }
+  },
   "conversion_sources": {
     "breeze-asr-25-canonical": {
       "repo_id": "MediaTek-Research/Breeze-ASR-25",

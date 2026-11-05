@@ -11,6 +11,8 @@ import json
 import os
 import platform
 import re
+import shutil
+import tempfile
 from pathlib import Path
 import traceback
 
@@ -20,13 +22,16 @@ from model_validation import (
     cache_snapshot_path,
     check_ready_marker,
     find_ready_remote_path,
+    local_model_spec,
     load_model_manifest,
     model_cache_size,
     read_conversion_provenance,
     read_quantization_provenance,
     ready_marker_data,
     remote_model_spec,
+    publish_staged_artifact,
     validate_and_mark,
+    verify_files,
 )
 
 _HESITATION_RE = re.compile(
@@ -115,6 +120,8 @@ def _is_usable_model(path: str) -> bool:
         return _local_breeze_ready(str(expanded), "breeze-8bit")
     if expanded.resolve() == Path(BREEZE_FP16_MODEL).expanduser().resolve():
         return _local_breeze_ready(str(expanded), "breeze-fp16")
+    if expanded.resolve() == _tea_q5_path().resolve():
+        return _tea_q5_ready(expanded)
     for model_id, spec in _MODEL_MANIFEST["models"].items():
         cached = cache_snapshot_path(spec["repo_id"], spec["revision"])
         if expanded.resolve() == cached.resolve():
@@ -134,6 +141,49 @@ def send(data: dict):
 _MODEL_MANIFEST = load_model_manifest()
 _BREEZE_SOURCE = _MODEL_MANIFEST["conversion_sources"]["breeze-asr-25-canonical"]
 _BREEZE_REMOTE_SPEC = _MODEL_MANIFEST["models"]["breeze-asr-25"]
+_TEA_Q5_MODEL_ID = "tea-asr-11-q5"
+_TEA_Q5_SPEC = local_model_spec(_TEA_Q5_MODEL_ID)
+
+
+def _tea_q5_path() -> Path:
+    return Path(_TEA_Q5_SPEC["path"]).expanduser()
+
+
+def _tea_q5_source_spec() -> dict:
+    source = remote_model_spec(_TEA_Q5_SPEC["source_model_id"])
+    if (
+        source["repo_id"] != _TEA_Q5_SPEC["source_repo_id"]
+        or source["revision"] != _TEA_Q5_SPEC["source_revision"]
+    ):
+        raise ModelValidationError("TEA Q5 source does not match the pinned BF16 model")
+    return source
+
+
+def _tea_q5_ready(path: str | Path) -> bool:
+    return check_ready_marker(
+        model_id=_TEA_Q5_MODEL_ID,
+        model_path=path,
+        revision=_TEA_Q5_SPEC["revision"],
+        files=_TEA_Q5_SPEC["required_files"],
+    )[0]
+
+
+def _validate_tea_q5_config(path: Path) -> None:
+    try:
+        config = json.loads((path / "config.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ModelValidationError(f"TEA Q5 config is missing or invalid: {exc}") from exc
+
+    expected_quantization = _TEA_Q5_SPEC["quantization"]
+    if config.get("model_type") != "qwen3_asr" or config.get("dtype") != expected_quantization["dtype"]:
+        raise ModelValidationError("TEA Q5 config has the wrong model type or dtype")
+    for key in ("quantization", "quantization_config"):
+        if config.get(key) != {
+            "bits": expected_quantization["bits"],
+            "group_size": expected_quantization["group_size"],
+            "mode": expected_quantization["mode"],
+        }:
+            raise ModelValidationError(f"TEA Q5 config has unsupported {key}")
 
 
 def _breeze_local_revision(kind: str) -> str:
@@ -186,11 +236,11 @@ def _load_whisper(path: Path) -> bool:
     return True
 
 
-def _load_qwen3(path: Path) -> bool:
+def _load_qwen3(path: Path, strict: bool = False) -> bool:
     from mlx_audio.stt.utils import load_model
 
     patch_transformers_mistral_kwarg()
-    model = load_model(str(path))
+    model = load_model(str(path), strict=True) if strict else load_model(str(path))
     del model
     gc.collect()
     return True
@@ -268,6 +318,89 @@ def _validate_remote_path(model_id: str, path: Path, spec: dict) -> None:
             "revision": spec["revision"],
         },
     )
+
+
+def _prepare_local_tea_q5() -> dict:
+    """Build the pinned full TEA Q5 artifact from verified BF16 weights."""
+    spec = _TEA_Q5_SPEC
+    target = _tea_q5_path().resolve()
+    revision = spec["revision"]
+    if _tea_q5_ready(target):
+        return {
+            "status": "ready",
+            "model_id": _TEA_Q5_MODEL_ID,
+            "path": str(target),
+            "source": "local-q5",
+            "revision": revision,
+            "size": model_cache_size(target),
+        }
+
+    source_spec = _tea_q5_source_spec()
+    prepared_source = _prepare_remote_model(_TEA_Q5_SPEC["source_model_id"])
+    source_path = Path(prepared_source["path"]).expanduser().resolve()
+    if source_path.name != source_spec["revision"]:
+        raise ModelValidationError(
+            f"Hugging Face returned TEA revision {source_path.name}; expected {source_spec['revision']}"
+        )
+    verify_files(source_path, source_spec["required_files"])
+
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    staging = Path(tempfile.mkdtemp(prefix=f".{target.name}.stage-", dir=target.parent))
+    try:
+        quantization = spec["quantization"]
+        from mlx_audio.convert import convert
+
+        patch_transformers_mistral_kwarg()
+        convert(
+            hf_path=str(source_path),
+            mlx_path=str(staging),
+            quantize=True,
+            q_group_size=int(quantization["group_size"]),
+            q_bits=int(quantization["bits"]),
+            q_mode=str(quantization["mode"]),
+            dtype=str(quantization["dtype"]),
+            model_domain="stt",
+        )
+        try:
+            verify_files(staging, spec["required_files"])
+        except ModelValidationError as exc:
+            raise ModelValidationError(
+                "TEA Q5 conversion output differs from the pinned verified artifact; "
+                "check the mlx-audio version before retrying"
+            ) from exc
+        _validate_tea_q5_config(staging)
+        _load_qwen3(staging, strict=True)
+
+        publish_staged_artifact(staging, target)
+        validate_and_mark(
+            model_id=_TEA_Q5_MODEL_ID,
+            model_path=target,
+            revision=revision,
+            files=spec["required_files"],
+            loader=lambda path: _load_qwen3(path, strict=True),
+            loader_name="mlx_audio.stt.utils.load_model(strict=True)",
+            provenance={
+                "type": "local-quantization",
+                "source": {
+                    "repo_id": source_spec["repo_id"],
+                    "revision": source_spec["revision"],
+                },
+                "quantization": quantization,
+            },
+        )
+    except Exception:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+        raise
+
+    return {
+        "status": "ready",
+        "model_id": _TEA_Q5_MODEL_ID,
+        "path": str(target),
+        "source": "local-q5",
+        "revision": revision,
+        "size": model_cache_size(target),
+    }
 
 
 def _prepare_local_breeze_fp16(path: Path) -> dict:
@@ -350,6 +483,8 @@ def prepare_model(model_id: str) -> dict:
     """Download, verify, and load a selected model before recording starts."""
     if model_id == "macos-speech":
         return {"status": "ready", "model_id": model_id, "path": "", "source": "native"}
+    if model_id == _TEA_Q5_MODEL_ID:
+        return _prepare_local_tea_q5()
     if model_id == "breeze-asr-25":
         local_candidates = (
             (Path(BREEZE_8BIT_MODEL).expanduser(), _prepare_local_breeze_8bit),
@@ -413,6 +548,14 @@ def _candidate_paths(model_id: str) -> list[tuple[Path, str, dict[str, dict]]]:
             )
         )
         return candidates
+    if model_id == _TEA_Q5_MODEL_ID:
+        return [
+            (
+                _tea_q5_path(),
+                _TEA_Q5_SPEC["revision"],
+                _TEA_Q5_SPEC["required_files"],
+            )
+        ]
     spec = remote_model_spec(model_id)
     return [
         (
@@ -478,6 +621,12 @@ def _qwen3_transcribe_options(model_path: str) -> dict:
     for language="Chinese", so the options live beside each pinned entry.
     """
     expanded = Path(model_path).expanduser()
+    for model_id, spec in _MODEL_MANIFEST.get("local_models", {}).items():
+        if spec.get("model_type") != "qwen3" or not spec.get("transcribe_options"):
+            continue
+        local_path = Path(spec["path"]).expanduser()
+        if model_path == model_id or _same_directory(expanded, local_path):
+            return dict(spec["transcribe_options"])
     for spec in _MODEL_MANIFEST["models"].values():
         if spec.get("model_type") != "qwen3" or not spec.get("transcribe_options"):
             continue
@@ -496,7 +645,9 @@ def transcribe_qwen3(audio_path: str, model_path: str, language: str | None,
         sys.stderr.write(f"[TypelessMLX] Loading Qwen3-ASR model: {os.path.basename(model_path)}\n")
         sys.stderr.flush()
         patch_transformers_mistral_kwarg()
-        _qwen3_model = load_model(model_path)
+        _qwen3_model = load_model(model_path, strict=True) if _same_directory(
+            Path(model_path).expanduser(), _tea_q5_path()
+        ) else load_model(model_path)
         _qwen3_model_path = model_path
     import tempfile
     tmp_path = os.path.join(tempfile.gettempdir(), f"typelessmlx_qwen3_{os.getpid()}")
@@ -570,6 +721,14 @@ def resolve_model(requested: str | None) -> str:
             return ready_path
         return requested or FALLBACK_MODEL
 
+    for model_id, spec in _MODEL_MANIFEST.get("local_models", {}).items():
+        local_path = Path(spec["path"]).expanduser()
+        requested_path = Path(requested).expanduser()
+        if requested == model_id or _same_directory(requested_path, local_path):
+            if local_path.is_dir() and _tea_q5_ready(local_path):
+                return str(local_path.resolve())
+            return requested
+
     for model_id, spec in _MODEL_MANIFEST["models"].items():
         cached = cache_snapshot_path(spec["repo_id"], spec["revision"])
         if requested == spec["repo_id"] or Path(requested).expanduser().resolve() == cached.resolve():
@@ -584,6 +743,11 @@ def require_ready_model_path(requested: str, model_type: str) -> str:
     path = resolve_model(requested)
     expanded = Path(path).expanduser()
     if model_type == "qwen3":
+        for model_id, spec in _MODEL_MANIFEST.get("local_models", {}).items():
+            cached = Path(spec["path"]).expanduser()
+            requested_matches = requested == model_id or _same_directory(expanded, cached)
+            if requested_matches and cached.is_dir() and _tea_q5_ready(cached):
+                return str(cached.resolve())
         # Any pinned Qwen3-ASR-family entry may be selected, including TEA-ASR.
         for model_id, spec in _MODEL_MANIFEST["models"].items():
             if spec.get("model_type") != "qwen3":

@@ -218,28 +218,39 @@ enum ModelReadiness {
         modelID: String,
         revision: String
     ) -> (requiredFiles: [String], revision: String)? {
-        guard let manifest = readManifest(),
-              let models = manifest["models"] as? [String: Any],
-              let spec = models[modelID] as? [String: Any],
-              let remoteRevision = spec["revision"] as? String,
-              let requiredFiles = spec["required_files"] as? [String: Any] else {
+        guard let manifest = readManifest() else {
             return nil
         }
 
-        if modelID == "breeze-asr-25",
-           let sources = manifest["conversion_sources"] as? [String: Any],
-           let source = sources["breeze-asr-25-canonical"] as? [String: Any],
-           let sourceRevision = source["revision"] as? String {
-            if revision == "local:breeze-8bit:\(remoteRevision)" {
-                return (["config.json", "quantization_manifest.json", "weights.safetensors"].sorted(), revision)
+        if let models = manifest["models"] as? [String: Any],
+           let spec = models[modelID] as? [String: Any],
+           let remoteRevision = spec["revision"] as? String,
+           let requiredFiles = spec["required_files"] as? [String: Any] {
+            if modelID == "breeze-asr-25",
+               let sources = manifest["conversion_sources"] as? [String: Any],
+               let source = sources["breeze-asr-25-canonical"] as? [String: Any],
+               let sourceRevision = source["revision"] as? String {
+                if revision == "local:breeze-8bit:\(remoteRevision)" {
+                    return (["config.json", "quantization_manifest.json", "weights.safetensors"].sorted(), revision)
+                }
+                if revision == "local:breeze-fp16:\(sourceRevision)" {
+                    return (["config.json", "conversion_manifest.json", "weights.safetensors"].sorted(), revision)
+                }
             }
-            if revision == "local:breeze-fp16:\(sourceRevision)" {
-                return (["config.json", "conversion_manifest.json", "weights.safetensors"].sorted(), revision)
-            }
+
+            guard revision == remoteRevision else { return nil }
+            return (requiredFiles.keys.sorted(), remoteRevision)
         }
 
-        guard revision == remoteRevision else { return nil }
-        return (requiredFiles.keys.sorted(), remoteRevision)
+        if let localModels = manifest["local_models"] as? [String: Any],
+           let spec = localModels[modelID] as? [String: Any],
+           let localRevision = spec["revision"] as? String,
+           let requiredFiles = spec["required_files"] as? [String: Any],
+           revision == localRevision {
+            return (requiredFiles.keys.sorted(), localRevision)
+        }
+
+        return nil
     }
 
     private static func readManifest() -> [String: Any]? {

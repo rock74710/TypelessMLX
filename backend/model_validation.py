@@ -292,6 +292,13 @@ def remote_model_spec(model_id: str) -> dict[str, Any]:
         raise ModelValidationError(f"No fixed remote model specification for {model_id}") from exc
 
 
+def local_model_spec(model_id: str) -> dict[str, Any]:
+    try:
+        return MODEL_MANIFEST["local_models"][model_id]
+    except KeyError as exc:
+        raise ModelValidationError(f"No fixed local model specification for {model_id}") from exc
+
+
 def read_conversion_provenance(
     model_path: Path | str,
     expected_source: dict[str, Any],

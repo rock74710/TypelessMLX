@@ -1,0 +1,22 @@
+{
+  "changed_files": [
+    "TypelessMLX/Sources/AppState.swift",
+    "TypelessMLX/Sources/ModelReadiness.swift",
+    "TypelessMLX/Sources/SettingsView.swift",
+    "TypelessMLX/Tests/ModelReadiness/main.swift",
+    "backend/model_manifest.json",
+    "backend/model_validation.py",
+    "backend/transcribe_server.py",
+    "backend/test_tea_q5_support.py",
+    "docs/explain/2026-11-05-daily-asr-configuration.html",
+    ".agentflow/artifacts/A-005-tea-options/tracker.md",
+    ".agentflow/artifacts/A-005-tea-options/verification.md",
+    ".agentflow/artifacts/A-005-tea-options/model-verification.json",
+    ".agentflow/artifacts/A-005-tea-options/review-facts.json"
+  ],
+  "changed_lines": 682,
+  "behavior_change": true,
+  "trust_boundary": true,
+  "broad_change": false,
+  "consequential_change": false
+}

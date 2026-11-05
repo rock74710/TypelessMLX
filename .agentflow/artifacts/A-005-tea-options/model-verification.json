@@ -1,0 +1,15 @@
+[
+  {
+    "status": "ready",
+    "model_id": "tea-asr-11-mini",
+    "path": "/Users/schsu/.cache/huggingface/hub/models--JacobLinCool--TEA-ASR-1.1-mini/snapshots/98c58048572b44839dfcfa60de3ad7e365a5b232",
+    "size": 1570647705
+  },
+  {
+    "status": "ready",
+    "model_id": "tea-asr-11-q5",
+    "path": "/Users/schsu/.local/share/typelessmlx/models/tea-asr-11-mlx-q5",
+    "size": 1823938505,
+    "smoke_transcript": "我昨天用 mlx 跑語音辨識，速度比預期快很多。"
+  }
+]

@@ -44,6 +44,29 @@ func editMarker(_ edit: (inout [String: Any]) -> Void) throws {
     try JSONSerialization.data(withJSONObject: marker).write(to: url)
 }
 func ready() -> Bool { ModelReadiness.isReady(directoryURL: root, modelID: "whisper-small") }
+let localQ5Fixture = """
+import json, pathlib, sys
+sys.path.insert(0, 'backend')
+from model_validation import MODEL_MANIFEST, READY_MARKER_NAME
+root=pathlib.Path(sys.argv[1]).resolve()
+spec=MODEL_MANIFEST['local_models']['tea-asr-11-q5']
+files=sorted(spec['required_files'])
+fingerprint=[]
+for name in files:
+    path=root/name
+    path.write_bytes(('fixture '+name).encode())
+    info=path.stat()
+    fingerprint.append({'path':name,'size':info.st_size,'mtime_ms':info.st_mtime_ns//1_000_000,'inode':info.st_ino,'device':info.st_dev})
+marker={'schema_version':1,'status':'ready','model_id':'tea-asr-11-q5','revision':spec['revision'],'model_path':str(root),'required_files':files,'fingerprint':fingerprint,'loader':'mlx_audio.stt.utils.load_model(strict=True)'}
+(root/READY_MARKER_NAME).write_text(json.dumps(marker))
+"""
+func createLocalQ5Fixture() throws {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    process.arguments = ["python3", "-c", localQ5Fixture, root.path]
+    try process.run(); process.waitUntilExit()
+    check(process.terminationStatus == 0, "Python local Q5 fixture generation")
+}
 try createFixture()
 if !ready() {
     let markerData = try Data(contentsOf: root.appendingPathComponent(".typelessmlx-model-ready.json"))
@@ -73,5 +96,7 @@ try createFixture(symlink: true)
 check(ready(), "HF-style symlink stat parity with Python")
 try Data("changed".utf8).write(to: root.appendingPathComponent("actual-weights"))
 check(!ready(), "changed symlink target invalidates marker")
+try createLocalQ5Fixture()
+check(ModelReadiness.isReady(directoryURL: root, modelID: "tea-asr-11-q5"), "Swift accepts local_models Q5 readiness marker")
 check(ModelReadiness.isReady(directoryURL: root, modelID: "macos-speech"), "native speech needs no model files")
 print("ModelReadiness Swift/Python contract tests passed")
