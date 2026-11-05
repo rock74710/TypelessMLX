@@ -6,6 +6,8 @@ Reviewed commit: c127ef0ca30a01cae2fa3ac19212c08490a7c264
 
 ## Outcome: PASS
 
+Outcome: PASS
+
 Checked each named item against the source, not the diff rendering.
 
 **Private-use stripping** — `backend/transcribe_server.py:42` compiles
@@ -80,6 +82,8 @@ Non-blocking observations:
 
 ## Minimality: PASS
 
+Minimality: PASS
+
 I tested three concrete reductions.
 
 1. *Delete `_same_directory`, inline `left.resolve() == right.resolve()`.*
@@ -106,6 +110,8 @@ speed") and duplicates only a one-line regex; acceptable.
 
 ## Conformance: PASS
 
+Conformance: PASS
+
 - `backend/model_manifest.json` — both entries carry a pinned 40-hex
   `revision` and a `required_files` map with one compact single-line object per
   file, byte `size`, `algorithm`, `digest`; `git-sha1` for small files and
@@ -124,6 +130,8 @@ speed") and duplicates only a one-line regex; acceptable.
   replacement.
 
 ## Verdict: PASS
+
+Verdict: PASS
 
 ## Self-check
 
