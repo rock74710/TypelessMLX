@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TEA-ASR-1.1 評估：可否取代 Breeze-ASR-25</title>
+<style>
+body{font-family:-apple-system,"Helvetica Neue","PingFang TC",sans-serif;line-height:1.75;max-width:50rem;margin:0 auto;padding:2.5rem 1.5rem;color:#1d1d1f;background:#fff}
+h1{font-size:1.75rem;border-bottom:3px solid #0071e3;padding-bottom:.5rem}
+h2{font-size:1.3rem;margin-top:2.5rem;color:#0071e3}
+h3{font-size:1.05rem;margin-top:1.75rem}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:.92rem}
+th,td{border:1px solid #d2d2d7;padding:.5rem .6rem;text-align:left}
+th{background:#f5f5f7}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.best{background:#e8f5e9;font-weight:600}
+.box{border-left:4px solid #0071e3;background:#f5f8fc;padding:.9rem 1.1rem;margin:1.2rem 0;border-radius:0 6px 6px 0}
+.warn{border-left-color:#ff9500;background:#fff8ee}
+.stop{border-left-color:#d70015;background:#fff0f0}
+code{background:#f5f5f7;padding:.1rem .35rem;border-radius:4px;font-size:.88em}
+ul{padding-left:1.3rem}
+li{margin:.4rem 0}
+.meta{color:#6e6e73;font-size:.85rem}
+</style>
+</head>
+<body>
+
+<h1>TEA-ASR-1.1 評估：可否取代 Breeze-ASR-25</h1>
+<p class="meta">日期：2026-11-05｜專案：TypelessMLX｜分支：feat/apple-speech-transcriber</p>
+
+<div class="box">
+<strong>結論（先看這段）</strong>
+<ul>
+<li><strong>品質：你的判斷正確。</strong> 官方評測四組測試中，TEA-ASR-1.1 的錯誤率全部低於 Breeze-ASR-25，台灣中文那一組錯誤率少了一半以上。</li>
+<li><strong>速度：目前沒有證據。</strong> 兩邊的模型說明頁都沒有提供速度數字。TEA-ASR-1.1 有 20 億個參數，Breeze-ASR-25 約 15 億，不能假設它更快。</li>
+<li><strong>接入成本：低。</strong> 本專案已經支援同一系列的 Qwen3-ASR 模型，加一個新模型主要是加設定，不是改架構。</li>
+<li><strong>建議：先換成候選模型之一做實測，不要直接改預設值。</strong> 需要你決定要不要我動手。</li>
+</ul>
+</div>
+
+<h2>一、TEA-ASR-1.1 是什麼</h2>
+<ul>
+<li>作者是 Hugging Face 上的 JacobLinCool，模型名稱的 TEA 代表「Taiwan Everyday Audio」（台灣日常語音）。</li>
+<li>它不是從零訓練，而是把阿里巴巴的 <code>Qwen3-ASR-1.7B</code> 調整成台灣中文版本，直接輸出繁體字與台灣用詞，也能處理中英夾雜的句子。</li>
+<li>兩個尺寸：完整版 20 億參數（2B），小版 <code>mini</code> 7.8 億參數（780M）。</li>
+<li>授權是 MIT，底層的 Qwen3-ASR 是 Apache-2.0。兩者都允許商業使用。</li>
+<li>這點很重要：<strong>它和 Breeze-ASR-25 是不同家族。</strong> Breeze 屬於 Whisper 家族，本專案用 <code>mlx_whisper</code> 載入；TEA-ASR 屬於 Qwen3-ASR 家族，要用另一套載入程式。</li>
+</ul>
+
+<h2>二、品質比較（官方數字）</h2>
+<p>下表是 TEA-ASR-1.1 模型說明頁提供的數字。指標叫「混合錯誤率」（MER）：中文算字元錯誤、英文算單字錯誤，合併成一個百分比。<strong>數字越小越好。</strong></p>
+
+<table>
+<thead><tr><th>測試語料</th><th>TEA-ASR-1.1</th><th>TEA-ASR-1.1-mini</th><th>Breeze-ASR-25</th><th>Whisper-large-v3</th></tr></thead>
+<tbody>
+<tr><td>CommonVoice 19（台灣中文）</td><td class="n best">3.58</td><td class="n">5.12</td><td class="n">8.03</td><td class="n">10.17</td></tr>
+<tr><td>ASCEND（中英夾雜）</td><td class="n best">9.60</td><td class="n">11.20</td><td class="n">17.53</td><td class="n">19.61</td></tr>
+<tr><td>CSZS（中英夾雜）</td><td class="n best">10.94</td><td class="n">12.51</td><td class="n">12.18</td><td class="n">23.24</td></tr>
+<tr><td>NTUML2021（台大課程錄音）</td><td class="n best">6.67</td><td class="n">7.53</td><td class="n">7.50</td><td class="n">9.68</td></tr>
+</tbody>
+</table>
+
+<p>怎麼讀這張表：</p>
+<ul>
+<li><strong>台灣中文日常語音差距最大。</strong> 8.03 降到 3.58，等於同樣一段話，錯字量大約只剩原來的四成五。</li>
+<li><strong>中英夾雜差距也明顯。</strong> ASCEND 那組從 17.53 降到 9.60。</li>
+<li><strong>部分情境差距很小。</strong> CSZS（12.18 對 10.94）與課程錄音（7.50 對 6.67）只小贏，實際聽感可能感覺不出來。</li>
+<li><strong>連小版都贏 Breeze。</strong> mini 只有 7.8 億參數，四組測試仍然全部優於 Breeze-ASR-25。這對速度很重要，見下一節。</li>
+</ul>
+
+<div class="warn box">
+<strong>這些數字支持什麼、不支持什麼</strong>
+<ul>
+<li>支持：在這四組公開語料上，TEA-ASR-1.1 的辨識錯誤比 Breeze-ASR-25 少。</li>
+<li>不支持：它在<em>你的</em>麥克風、你的講話習慣、你常用的專業詞彙上一定更好。這是模型作者自己跑的評測，不是獨立第三方，也沒有包含你的語料。</li>
+<li>說明頁自己也註明：評測會把繁簡字差異正規化掉，所以這些數字反映不出 TEA-ASR 原生輸出繁體的優勢。對本專案來說這是額外加分，不是扣分。</li>
+</ul>
+</div>
+
+<h2>三、速度：沒有可引用的證據</h2>
+<ul>
+<li>TEA-ASR-1.1 與 Breeze-ASR-25 的說明頁<strong>都沒有提供速度或延遲數字</strong>。你看到「速度比較好」的說法，我找不到來源可以證實。</li>
+<li>可以確定的只有模型大小：TEA-ASR-1.1 的 8 位元量化版本約 2.17 GB；本專案目前用的 Breeze 8 位元版本是 Whisper-large 架構（原始 16 位元權重約 3.08 GB）。TEA 檔案較小，但這不直接等於更快。</li>
+<li><strong>架構差異可能讓它更慢。</strong> Qwen3-ASR 是「語音編碼器加語言模型」的設計，輸出是一個字一個字產生的。短句子（聽寫常見的 3 到 10 秒）這類模型通常反應不錯，但長句子可能比 Whisper 慢。</li>
+<li>唯一找到的速度參考：<code>mlx-qwen3-asr</code> 這個套件聲稱在 Apple Silicon 上比 PyTorch 快約 4.19 倍。那是拿同一個模型比不同執行框架，<strong>不是</strong>拿 TEA 比 Breeze。</li>
+<li><strong>若要追求速度，真正的候選是 TEA-ASR-1.1-mini。</strong> 它只有 7.8 億參數，大約是 Breeze 的一半，而品質仍然全面領先。這是「又快又好」最可能成立的選項。</li>
+</ul>
+
+<h2>四、接到 TypelessMLX 有多難</h2>
+
+<h3>好消息：底層已經接好了</h3>
+<ul>
+<li>本專案<strong>已經支援 Qwen3-ASR 家族</strong>。<code>backend/transcribe_server.py</code> 裡已有 <code>transcribe_qwen3()</code> 與 <code>_load_qwen3()</code>，透過 <code>mlx_audio.stt</code> 載入。</li>
+<li>模型清單（<code>TypelessMLX/Sources/AppState.swift</code>）裡已經有一項 <code>qwen3-asr-0.6b</code>，指向 <code>mlx-community/Qwen3-ASR-0.6B-8bit</code>。</li>
+<li>TEA-ASR-1.1 就是同一個底層架構的台灣中文微調版。所以主要工作是：在 <code>backend/model_manifest.json</code> 加一筆模型來源與檔案雜湊，在 <code>AppState.swift</code> 加一個選項。<strong>不需要新的執行框架。</strong></li>
+</ul>
+
+<h3>要注意的四個風險</h3>
+<ol>
+<li><strong>必須清掉隱藏字元。</strong> TEA-ASR 的字表把 1,161 個繁體字加上一個看不見的「私用區」字元（Unicode 範圍 U+E000 到 U+F8FF）。原廠的字表檔會在解碼時自動去掉，但 MLX 版本不會。若不處理，貼出來的文字會夾帶看不見的垃圾字元。這是一行過濾程式，但<strong>漏掉就是直接的品質問題</strong>。</li>
+<li><strong>現成的 MLX 版本缺檔案。</strong> 唯一的 MLX 8 位元版本是 <code>Maxkuo/TEA-ASR-1.1-mlx-q8</code>，但它只有 <code>config.json</code>、<code>vocab.json</code>、<code>merges.txt</code>、<code>tokenizer_config.json</code>、<code>weights.safetensors</code>。它<strong>沒有</strong> <code>preprocessor_config.json</code> 與 <code>generation_config.json</code>，而本專案現有的 Qwen3 模型規格有列這些檔案。<code>mlx_audio</code> 能不能直接載入，必須實測，不能假設。</li>
+<li><strong>第三方轉檔的信任度低。</strong> 那個 MLX 版本只有 38 次下載、0 個收藏，上次更新是 2026-10-29。它不是原作者發布的。本專案的模型驗證機制（<code>backend/model_validation.py</code>）會要求釘住版本與檔案雜湊，這點可以守住「下載到的東西有沒有被換掉」，但守不住「轉檔者有沒有轉錯」。更穩的做法是像 Breeze 一樣，從原廠權重自己轉換、自己量化。</li>
+<li><strong>記憶體。</strong> 2B 模型的 8 位元版本約 2.17 GB 權重，執行時還要加上暫存。單獨跑沒問題，但若與其他吃記憶體的程式同時執行要留意。mini 版本在這點上壓力小很多。</li>
+</ol>
+
+<h2>五、建議做法</h2>
+
+<div class="box">
+<strong>建議：分兩步，先量再換。</strong>
+<ol>
+<li><strong>先做一次實測，不改預設值。</strong> 把 TEA-ASR-1.1（完整版）與 TEA-ASR-1.1-mini 加成可選模型，用你自己錄的 20 到 30 段語料，同時量三件事：辨識正確率、從放開按鍵到文字出現的秒數、記憶體峰值。拿 Breeze 當對照。</li>
+<li><strong>依實測結果再決定預設值。</strong> 若 mini 的速度明顯更快且品質可接受，它是最好的新預設；若只有完整版品質夠好但太慢，就保留 Breeze 當預設、把 TEA 當可選。</li>
+</ol>
+</div>
+
+<p>為什麼不建議直接換掉預設值：</p>
+<ul>
+<li>目前沒有任何速度證據，而聽寫工具的體感主要由延遲決定，不是由評測表決定。</li>
+<li>唯一的現成 MLX 版本缺檔案且來源未經驗證，必須先確認載得起來。</li>
+<li>本專案的模型切換機制已經存在，加一個可選模型的成本比換預設值低，而且可以隨時退回。</li>
+</ul>
+
+<h3>關於模型來源的兩個選項</h3>
+<table>
+<thead><tr><th>做法</th><th>優點</th><th>缺點</th></tr></thead>
+<tbody>
+<tr><td>直接用 <code>Maxkuo/TEA-ASR-1.1-mlx-q8</code></td><td>最快，釘住版本就能下載</td><td>第三方轉檔、下載數極低、缺兩個設定檔、只有完整版沒有 mini 版</td></tr>
+<tr><td>從原廠權重自己轉換量化（比照 Breeze 的做法）</td><td>來源是原作者；完整版與 mini 都能做；與既有 <code>backend/convert.py</code> 流程一致</td><td>要寫 Qwen3-ASR 的轉換步驟，工作量較大</td></tr>
+</tbody>
+</table>
+
+<h2>六、未驗證事項</h2>
+<ul>
+<li>本評估<strong>完全沒有實際下載或執行 TEA-ASR-1.1</strong>。所有品質數字來自模型作者的說明頁。</li>
+<li>速度、延遲、記憶體峰值沒有任何實測。</li>
+<li><code>mlx_audio.stt</code> 能否載入那個 MLX 版本，未驗證。</li>
+<li>本專案程式碼本輪未做任何修改。</li>
+</ul>
+
+<h2>資料來源</h2>
+<ul>
+<li>TEA-ASR-1.1 模型說明頁：https://huggingface.co/JacobLinCool/TEA-ASR-1.1</li>
+<li>TEA-ASR-1.1-mini：https://huggingface.co/JacobLinCool/TEA-ASR-1.1-mini</li>
+<li>MLX 8 位元版本：https://huggingface.co/Maxkuo/TEA-ASR-1.1-mlx-q8</li>
+<li>mlx-qwen3-asr 套件：https://pypi.org/project/mlx-qwen3-asr/</li>
+<li>繁體中文 ASR 模型集合：https://huggingface.co/collections/JacobLinCool/traditional-chinese-asr-model</li>
+</ul>
+
+</body>
+</html>
