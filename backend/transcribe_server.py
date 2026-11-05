@@ -4,6 +4,7 @@ TypelessMLX - Persistent MLX Whisper transcription server.
 Communicates via newline-delimited JSON over stdin/stdout (JSON-RPC style).
 """
 import argparse
+import functools
 import gc
 import sys
 import json
@@ -32,6 +33,51 @@ _HESITATION_RE = re.compile(
     r'(?<![^\s，。！？、])(?:呃+|嗯+|啊+|哦+|喔+|哎+)(?=[,，。！？、\s]|$)',
     re.UNICODE
 )
+
+
+# TEA-ASR-1.1 rewrites simplified-character tokens as Traditional Chinese and
+# marks 1,161 of them with a trailing Unicode private-use character.  The
+# tokenizer does not always strip those marks, so they must never reach the
+# pasted text.
+_PRIVATE_USE_RE = re.compile("[-]")
+
+
+def strip_private_use(text: str) -> str:
+    return _PRIVATE_USE_RE.sub("", text)
+
+
+_MISTRAL_PATCH_FLAG = "_typelessmlx_drops_fix_mistral_regex"
+
+
+def patch_transformers_mistral_kwarg(backend=None) -> bool:
+    """Make transformers tolerate a tokenizer config that sets fix_mistral_regex.
+
+    TEA-ASR's tokenizer_config.json carries that Mistral-only flag.  transformers
+    5.3.0 then passes it to its own helper both explicitly and through **kwargs,
+    which raises TypeError before any audio is read.  The flag does not apply to
+    this model family, so dropping it is safe.  Returns True when the wrapper is
+    installed by this call.
+    """
+    if backend is None:
+        try:
+            from transformers import tokenization_utils_tokenizers as backend_module
+
+            backend = backend_module.TokenizersBackend
+        except (ImportError, AttributeError):
+            return False
+
+    original_init = backend.__init__
+    if getattr(original_init, _MISTRAL_PATCH_FLAG, False):
+        return False
+
+    @functools.wraps(original_init)
+    def init_without_mistral_flag(self, *args, **kwargs):
+        kwargs.pop("fix_mistral_regex", None)
+        return original_init(self, *args, **kwargs)
+
+    setattr(init_without_mistral_flag, _MISTRAL_PATCH_FLAG, True)
+    backend.__init__ = init_without_mistral_flag
+    return True
 
 
 def strip_hesitations(text: str) -> str:
@@ -143,6 +189,7 @@ def _load_whisper(path: Path) -> bool:
 def _load_qwen3(path: Path) -> bool:
     from mlx_audio.stt.utils import load_model
 
+    patch_transformers_mistral_kwarg()
     model = load_model(str(path))
     del model
     gc.collect()
@@ -413,6 +460,33 @@ _qwen3_model = None
 _qwen3_model_path = None
 
 
+def _same_directory(left: Path, right: Path) -> bool:
+    """Compare two model directories, tolerating a symlinked cache."""
+    if left == right:
+        return True
+    try:
+        return left.resolve() == right.resolve()
+    except OSError:
+        return False
+
+
+def _qwen3_transcribe_options(model_path: str) -> dict:
+    """Return the manifest's own generation options for this model directory.
+
+    TEA-ASR degrades with the Whisper-style system prompt: it then splits
+    English words, returning "m l x" instead of "mlx".  Its model card asks
+    for language="Chinese", so the options live beside each pinned entry.
+    """
+    expanded = Path(model_path).expanduser()
+    for spec in _MODEL_MANIFEST["models"].values():
+        if spec.get("model_type") != "qwen3" or not spec.get("transcribe_options"):
+            continue
+        cached = cache_snapshot_path(spec["repo_id"], spec["revision"])
+        if model_path == spec["repo_id"] or _same_directory(expanded, cached):
+            return dict(spec["transcribe_options"])
+    return {}
+
+
 def transcribe_qwen3(audio_path: str, model_path: str, language: str | None,
                      remove_fillers: bool = False) -> str:
     global _qwen3_model, _qwen3_model_path
@@ -421,24 +495,30 @@ def transcribe_qwen3(audio_path: str, model_path: str, language: str | None,
     if _qwen3_model is None or _qwen3_model_path != model_path:
         sys.stderr.write(f"[TypelessMLX] Loading Qwen3-ASR model: {os.path.basename(model_path)}\n")
         sys.stderr.flush()
+        patch_transformers_mistral_kwarg()
         _qwen3_model = load_model(model_path)
         _qwen3_model_path = model_path
     import tempfile
     tmp_path = os.path.join(tempfile.gettempdir(), f"typelessmlx_qwen3_{os.getpid()}")
-    system = "請以繁體中文忠實輸出語音辨識原文，保留語氣詞，不改寫或補上標點。"
+    options = _qwen3_transcribe_options(model_path)
+    if not options:
+        # Models without their own options keep the original Whisper-style prompt.
+        options = {
+            "system_prompt": "請以繁體中文忠實輸出語音辨識原文，保留語氣詞，不改寫或補上標點。"
+        }
     result = generate_transcription(
         model=_qwen3_model,
         audio=audio_path,
         output_path=tmp_path,
         format="txt",
-        system_prompt=system,
+        **options,
     )
     try:
         os.remove(tmp_path + ".txt")
     except OSError:
         pass
     text = (result.text if hasattr(result, "text") else str(result)).strip()
-    return text
+    return strip_private_use(text)
 
 
 def transcribe(audio_path: str, model_path: str, language: str | None,
@@ -504,12 +584,14 @@ def require_ready_model_path(requested: str, model_type: str) -> str:
     path = resolve_model(requested)
     expanded = Path(path).expanduser()
     if model_type == "qwen3":
-        model_id = "qwen3-asr-0.6b"
-        spec = remote_model_spec(model_id)
-        cached = cache_snapshot_path(spec["repo_id"], spec["revision"])
-        candidate = cached if path == spec["repo_id"] else expanded
-        if candidate.is_dir() and _remote_ready(model_id, candidate):
-            return str(candidate)
+        # Any pinned Qwen3-ASR-family entry may be selected, including TEA-ASR.
+        for model_id, spec in _MODEL_MANIFEST["models"].items():
+            if spec.get("model_type") != "qwen3":
+                continue
+            cached = cache_snapshot_path(spec["repo_id"], spec["revision"])
+            candidate = cached if path == spec["repo_id"] else expanded
+            if candidate.is_dir() and _remote_ready(model_id, candidate):
+                return str(candidate)
         raise ModelValidationError("Qwen3-ASR is not ready; prepare the model before transcription")
 
     local_candidates = (

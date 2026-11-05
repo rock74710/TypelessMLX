@@ -140,6 +140,18 @@ class AppState: ObservableObject {
             isLocal: false, modelType: "qwen3"
         ),
         MLXModel(
+            id: "tea-asr-11-mini",
+            repoOrPath: "JacobLinCool/TEA-ASR-1.1-mini",
+            description: "TEA-ASR-1.1 mini（台灣中文，約 1.6GB，實測比 Breeze 快）",
+            isLocal: false, modelType: "qwen3"
+        ),
+        MLXModel(
+            id: "tea-asr-11",
+            repoOrPath: "JacobLinCool/TEA-ASR-1.1",
+            description: "TEA-ASR-1.1（台灣中文精度最高，約 4.1GB）",
+            isLocal: false, modelType: "qwen3"
+        ),
+        MLXModel(
             id: breezeModelID,
             repoOrPath: breezeRemoteRepo,
             description: "Breeze-ASR-25 8-bit（台灣中文優化，約 1.5GB；舊 FP16 相容）",
