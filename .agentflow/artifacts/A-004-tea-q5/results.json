@@ -1,0 +1,514 @@
+{
+  "method": {
+    "repeats": 5,
+    "warmup_per_audio": 1,
+    "order": [
+      "mini BF16",
+      "mini Q5",
+      "full BF16",
+      "full Q5"
+    ],
+    "quality_limit": "Two macOS synthetic speech clips; no human recordings or verified reference transcripts.",
+    "quantization": "MLX affine 5-bit, group size 64; eligible modules only; remaining weights retain floating point."
+  },
+  "conversions": [
+    {
+      "model": "tea-asr-11-mini",
+      "source_revision": "98c58048572b44839dfcfa60de3ad7e365a5b232",
+      "source_repo": "JacobLinCool/TEA-ASR-1.1-mini",
+      "bits": 5,
+      "group_size": 64,
+      "mode": "affine",
+      "conversion_seconds": 2.1903562090010382,
+      "files": {
+        "model.safetensors": {
+          "bytes": 782735089,
+          "sha256": "ca4301ccb07cffbb4d8762ccd560ce296d9faa409a39b2f712e8725af4fe2cf2"
+        },
+        "added_tokens.json": {
+          "bytes": 1566,
+          "sha256": "de40784677cbd1843cabe5fbee078c7e042cd0b62155f0810af5a13842e5722a"
+        },
+        "tokenizer_config.json": {
+          "bytes": 12517,
+          "sha256": "7f335cbd3b6f1036808e23613c1c1919f8d5570c11cb55420e5094e036f45669"
+        },
+        "special_tokens_map.json": {
+          "bytes": 1008,
+          "sha256": "7b376c510ccf9d88bb9bbee41dfc5052122e16e0dec1124a8d8983c59259a9f3"
+        },
+        "config.json": {
+          "bytes": 7259,
+          "sha256": "990e3cb80a4e080664542b01f1c698ed878a873af067fad22f64f4966126e73e"
+        },
+        "tokenizer.json": {
+          "bytes": 5695379,
+          "sha256": "e5cac35a77066fb29d7fcf624cffabe9e01491652b930f4e2f777e2540e7af27"
+        },
+        "generation_config.json": {
+          "bytes": 200,
+          "sha256": "c82553802c5a4871569fcc8f155b529a7188a2abc71e2616b029fb4494fa26ff"
+        },
+        "minimal_injection_deployability.json": {
+          "bytes": 438,
+          "sha256": "a477df6ff19ed6ed488ec6e23d19a20f6a7210ebc091a92d34a8fe498b380f7d"
+        },
+        "model.safetensors.index.json": {
+          "bytes": 71814,
+          "sha256": "10f722c9b3cbb241a94e58963d539d1fc961cca56b5ea964106920604943e475"
+        },
+        "preprocessor_config.json": {
+          "bytes": 357,
+          "sha256": "0443a40d411d3caad769e7b59971fa6eae75926ed4b7e337e60da909eb38c1f7"
+        }
+      },
+      "observed_quantization": {
+        "group_size": 64,
+        "bits": 5,
+        "mode": "affine"
+      },
+      "scale_tensors": 197,
+      "packed_uint32_weights": 197
+    },
+    {
+      "model": "tea-asr-11",
+      "source_revision": "bda08df76d4fd6b487b4a1dd7f0bddf8541696f8",
+      "source_repo": "JacobLinCool/TEA-ASR-1.1",
+      "bits": 5,
+      "group_size": 64,
+      "mode": "affine",
+      "conversion_seconds": 2.882994250045158,
+      "files": {
+        "model.safetensors": {
+          "bytes": 1818138127,
+          "sha256": "4c06a166793c1fe7912ad7b113de1ffc47f883954a855765d48455d973adc36a"
+        },
+        "added_tokens.json": {
+          "bytes": 1566,
+          "sha256": "de40784677cbd1843cabe5fbee078c7e042cd0b62155f0810af5a13842e5722a"
+        },
+        "tokenizer_config.json": {
+          "bytes": 12517,
+          "sha256": "7f335cbd3b6f1036808e23613c1c1919f8d5570c11cb55420e5094e036f45669"
+        },
+        "special_tokens_map.json": {
+          "bytes": 1008,
+          "sha256": "7b376c510ccf9d88bb9bbee41dfc5052122e16e0dec1124a8d8983c59259a9f3"
+        },
+        "config.json": {
+          "bytes": 7260,
+          "sha256": "7e148db9ece47b8feda3d72bd8d511091ef837044320db4739eee891f1fe441b"
+        },
+        "tokenizer.json": {
+          "bytes": 5695379,
+          "sha256": "cd76abfab7f2edf5346061f556310d8c06e28e067c99c176fbc2ba304a14b1df"
+        },
+        "generation_config.json": {
+          "bytes": 200,
+          "sha256": "c82553802c5a4871569fcc8f155b529a7188a2abc71e2616b029fb4494fa26ff"
+        },
+        "minimal_injection_deployability.json": {
+          "bytes": 436,
+          "sha256": "4937fa4b09695e5bac6d1fc8be5b106da54682fd2a538aee5c8f9bc55e5ae4c6"
+        },
+        "model.safetensors.index.json": {
+          "bytes": 78968,
+          "sha256": "4c252e2b86a18223a666706e1fcde1d6f50c372a77e36f91481d282e12d0901f"
+        },
+        "preprocessor_config.json": {
+          "bytes": 357,
+          "sha256": "0443a40d411d3caad769e7b59971fa6eae75926ed4b7e337e60da909eb38c1f7"
+        }
+      },
+      "observed_quantization": {
+        "group_size": 64,
+        "bits": 5,
+        "mode": "affine"
+      },
+      "scale_tensors": 197,
+      "packed_uint32_weights": 197
+    }
+  ],
+  "benchmarks": [
+    {
+      "model": "tea-asr-11-mini",
+      "variant": "bf16",
+      "source_revision": "98c58048572b44839dfcfa60de3ad7e365a5b232",
+      "model_path": "/Users/schsu/.cache/huggingface/hub/models--JacobLinCool--TEA-ASR-1.1-mini/snapshots/98c58048572b44839dfcfa60de3ad7e365a5b232",
+      "weight_bytes": 1564926456,
+      "load_seconds": 1.5207262090407312,
+      "peak_mlx_gib": 2.228790793567896,
+      "platform": "macOS-27.2-arm64-arm-64bit",
+      "machine": "arm64",
+      "versions": {
+        "mlx": "0.31.1",
+        "mlx-audio": "0.4.1",
+        "mlx-lm": "0.31.1",
+        "transformers": "5.3.0"
+      },
+      "samples": [
+        {
+          "audio": "/tmp/tea-probe/a1.wav",
+          "sha256": "81bc33f5f25539493693780d5299c6707aa6e07bc8d8ac0117f7948a53125d3e",
+          "duration_seconds": 7.5435,
+          "first_run": {
+            "seconds": 0.29232691595098004,
+            "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好",
+            "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好"
+          },
+          "warm_runs": [
+            {
+              "seconds": 0.1982125419890508,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好"
+            },
+            {
+              "seconds": 0.19876766699599102,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好"
+            },
+            {
+              "seconds": 0.1993102499982342,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好"
+            },
+            {
+              "seconds": 0.20177637500455603,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好"
+            },
+            {
+              "seconds": 0.20066645799670368,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好"
+            }
+          ],
+          "median_seconds": 0.1993102499982342
+        },
+        {
+          "audio": "/tmp/tea-probe/a2.wav",
+          "sha256": "654617bb813b53814e68a0e2f5508002a977018e0e1c1dbff63e68d6887c6acd",
+          "duration_seconds": 5.4178125,
+          "first_run": {
+            "seconds": 0.16748045897111297,
+            "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多",
+            "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多"
+          },
+          "warm_runs": [
+            {
+              "seconds": 0.1695344999898225,
+              "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多",
+              "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多"
+            },
+            {
+              "seconds": 0.16883629199583083,
+              "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多",
+              "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多"
+            },
+            {
+              "seconds": 0.168110084021464,
+              "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多",
+              "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多"
+            },
+            {
+              "seconds": 0.16843525000149384,
+              "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多",
+              "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多"
+            },
+            {
+              "seconds": 0.16851508402032778,
+              "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多",
+              "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多"
+            }
+          ],
+          "median_seconds": 0.16851508402032778
+        }
+      ]
+    },
+    {
+      "model": "tea-asr-11-mini",
+      "variant": "q5",
+      "source_revision": "98c58048572b44839dfcfa60de3ad7e365a5b232",
+      "model_path": "/Users/schsu/.local/share/typelessmlx/experiments/A-004-q5/tea-asr-11-mini",
+      "weight_bytes": 782735089,
+      "load_seconds": 1.44799358403543,
+      "peak_mlx_gib": 1.4968014098703861,
+      "platform": "macOS-27.2-arm64-arm-64bit",
+      "machine": "arm64",
+      "versions": {
+        "mlx": "0.31.1",
+        "mlx-audio": "0.4.1",
+        "mlx-lm": "0.31.1",
+        "transformers": "5.3.0"
+      },
+      "samples": [
+        {
+          "audio": "/tmp/tea-probe/a1.wav",
+          "sha256": "81bc33f5f25539493693780d5299c6707aa6e07bc8d8ac0117f7948a53125d3e",
+          "duration_seconds": 7.5435,
+          "first_run": {
+            "seconds": 0.6209734170115553,
+            "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+            "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+          },
+          "warm_runs": [
+            {
+              "seconds": 0.13887770904693753,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+            },
+            {
+              "seconds": 0.13771058298880234,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+            },
+            {
+              "seconds": 0.13749441702384502,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+            },
+            {
+              "seconds": 0.13819391699507833,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+            },
+            {
+              "seconds": 0.13656466599786654,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+            }
+          ],
+          "median_seconds": 0.13771058298880234
+        },
+        {
+          "audio": "/tmp/tea-probe/a2.wav",
+          "sha256": "654617bb813b53814e68a0e2f5508002a977018e0e1c1dbff63e68d6887c6acd",
+          "duration_seconds": 5.4178125,
+          "first_run": {
+            "seconds": 0.11710350000066683,
+            "text": "我昨天用 m l x 跑語音辨識，速度比預期快很多",
+            "raw_text": "我昨天用 m l x 跑語音辨識，速度比預期快很多"
+          },
+          "warm_runs": [
+            {
+              "seconds": 0.11672995903063565,
+              "text": "我昨天用 m l x 跑語音辨識，速度比預期快很多",
+              "raw_text": "我昨天用 m l x 跑語音辨識，速度比預期快很多"
+            },
+            {
+              "seconds": 0.11718429101165384,
+              "text": "我昨天用 m l x 跑語音辨識，速度比預期快很多",
+              "raw_text": "我昨天用 m l x 跑語音辨識，速度比預期快很多"
+            },
+            {
+              "seconds": 0.11903412500396371,
+              "text": "我昨天用 m l x 跑語音辨識，速度比預期快很多",
+              "raw_text": "我昨天用 m l x 跑語音辨識，速度比預期快很多"
+            },
+            {
+              "seconds": 0.11861866700928658,
+              "text": "我昨天用 m l x 跑語音辨識，速度比預期快很多",
+              "raw_text": "我昨天用 m l x 跑語音辨識，速度比預期快很多"
+            },
+            {
+              "seconds": 0.11992129101417959,
+              "text": "我昨天用 m l x 跑語音辨識，速度比預期快很多",
+              "raw_text": "我昨天用 m l x 跑語音辨識，速度比預期快很多"
+            }
+          ],
+          "median_seconds": 0.11861866700928658
+        }
+      ]
+    },
+    {
+      "model": "tea-asr-11",
+      "variant": "bf16",
+      "source_revision": "bda08df76d4fd6b487b4a1dd7f0bddf8541696f8",
+      "model_path": "/Users/schsu/.cache/huggingface/hub/models--JacobLinCool--TEA-ASR-1.1/snapshots/bda08df76d4fd6b487b4a1dd7f0bddf8541696f8",
+      "weight_bytes": 4076191640,
+      "load_seconds": 2.096842333965469,
+      "peak_mlx_gib": 4.749460514634848,
+      "platform": "macOS-27.2-arm64-arm-64bit",
+      "machine": "arm64",
+      "versions": {
+        "mlx": "0.31.1",
+        "mlx-audio": "0.4.1",
+        "mlx-lm": "0.31.1",
+        "transformers": "5.3.0"
+      },
+      "samples": [
+        {
+          "audio": "/tmp/tea-probe/a1.wav",
+          "sha256": "81bc33f5f25539493693780d5299c6707aa6e07bc8d8ac0117f7948a53125d3e",
+          "duration_seconds": 7.5435,
+          "first_run": {
+            "seconds": 0.9551639160490595,
+            "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+            "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+          },
+          "warm_runs": [
+            {
+              "seconds": 0.4730114580015652,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+            },
+            {
+              "seconds": 0.4669765830039978,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+            },
+            {
+              "seconds": 0.46700145897921175,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+            },
+            {
+              "seconds": 0.472317416977603,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+            },
+            {
+              "seconds": 0.46685833402443677,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+            }
+          ],
+          "median_seconds": 0.46700145897921175
+        },
+        {
+          "audio": "/tmp/tea-probe/a2.wav",
+          "sha256": "654617bb813b53814e68a0e2f5508002a977018e0e1c1dbff63e68d6887c6acd",
+          "duration_seconds": 5.4178125,
+          "first_run": {
+            "seconds": 0.4076956670032814,
+            "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。",
+            "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。"
+          },
+          "warm_runs": [
+            {
+              "seconds": 0.4048948750132695,
+              "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。",
+              "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。"
+            },
+            {
+              "seconds": 0.4070572920027189,
+              "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。",
+              "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。"
+            },
+            {
+              "seconds": 0.40484720800304785,
+              "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。",
+              "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。"
+            },
+            {
+              "seconds": 0.40347820799797773,
+              "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。",
+              "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。"
+            },
+            {
+              "seconds": 0.4023769579944201,
+              "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。",
+              "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。"
+            }
+          ],
+          "median_seconds": 0.40484720800304785
+        }
+      ]
+    },
+    {
+      "model": "tea-asr-11",
+      "variant": "q5",
+      "source_revision": "bda08df76d4fd6b487b4a1dd7f0bddf8541696f8",
+      "model_path": "/Users/schsu/.local/share/typelessmlx/experiments/A-004-q5/tea-asr-11",
+      "weight_bytes": 1818138127,
+      "load_seconds": 1.5596887500141747,
+      "peak_mlx_gib": 2.6466200910508633,
+      "platform": "macOS-27.2-arm64-arm-64bit",
+      "machine": "arm64",
+      "versions": {
+        "mlx": "0.31.1",
+        "mlx-audio": "0.4.1",
+        "mlx-lm": "0.31.1",
+        "transformers": "5.3.0"
+      },
+      "samples": [
+        {
+          "audio": "/tmp/tea-probe/a1.wav",
+          "sha256": "81bc33f5f25539493693780d5299c6707aa6e07bc8d8ac0117f7948a53125d3e",
+          "duration_seconds": 7.5435,
+          "first_run": {
+            "seconds": 0.498548417002894,
+            "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+            "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+          },
+          "warm_runs": [
+            {
+              "seconds": 0.2933884580270387,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+            },
+            {
+              "seconds": 0.28993699996499345,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+            },
+            {
+              "seconds": 0.3078644999768585,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+            },
+            {
+              "seconds": 0.3282764170435257,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+            },
+            {
+              "seconds": 0.3748791250400245,
+              "text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。",
+              "raw_text": "今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。"
+            }
+          ],
+          "median_seconds": 0.3078644999768585
+        },
+        {
+          "audio": "/tmp/tea-probe/a2.wav",
+          "sha256": "654617bb813b53814e68a0e2f5508002a977018e0e1c1dbff63e68d6887c6acd",
+          "duration_seconds": 5.4178125,
+          "first_run": {
+            "seconds": 0.27758100000210106,
+            "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。",
+            "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。"
+          },
+          "warm_runs": [
+            {
+              "seconds": 0.2720056250109337,
+              "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。",
+              "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。"
+            },
+            {
+              "seconds": 0.2677957079722546,
+              "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。",
+              "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。"
+            },
+            {
+              "seconds": 0.2690166249522008,
+              "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。",
+              "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。"
+            },
+            {
+              "seconds": 0.26916691701626405,
+              "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。",
+              "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。"
+            },
+            {
+              "seconds": 0.27089258399792016,
+              "text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。",
+              "raw_text": "我昨天用 mlx 跑語音辨識，速度比預期快很多。"
+            }
+          ],
+          "median_seconds": 0.26916691701626405
+        }
+      ]
+    }
+  ]
+}

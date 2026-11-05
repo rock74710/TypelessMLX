@@ -1,0 +1,13 @@
+{
+  "changed_files": [
+    "scripts/benchmark-tea-q5.py",
+    ".agentflow/artifacts/A-004-tea-q5/results.json",
+    "docs/explain/2026-11-05-tea-q5-comparison.html",
+    ".agentflow/artifacts/A-004-tea-q5/tracker.md"
+  ],
+  "changed_lines": 685,
+  "behavior_change": true,
+  "trust_boundary": false,
+  "broad_change": false,
+  "consequential_change": false
+}
