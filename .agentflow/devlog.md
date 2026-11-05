@@ -4,19 +4,19 @@ Project: typelessmlx
 
 Notebook: .agentflow/devlog.md — root.
 
-Current commit: 產品 e14a1c3；設定審查來源 b8db4b9；交付紀錄見 Git 歷史.
+Current commit: 產品 e14a1c3；本輪只新增評估報告，未改程式.
 
-Tests/scenarios: release、八組 Swift、十五個 Python、本機 Breeze loader、App 與 DMG 簽章通過.
+Tests/scenarios: 本輪無測試；查證以官方模型說明頁與 Hugging Face API 檔案清單為據.
 
-Configuration: ag.json — schema v8; validated for codex this round.
+Configuration: ag.json — schema v8; validated for claude this round.
 
-Proven: A–E 程式完成，最終獨立審查 PASS.
+Proven: TEA-ASR-1.1 四組官方評測錯誤率低於 Breeze-ASR-25；本專案已支援 Qwen3-ASR 家族.
 
-Open: 實機麥克風、常用 App、60 段品質語料未驗證.
+Open: TEA-ASR 速度、延遲、記憶體與實際 MLX 載入全部未實測；是否加成可選模型待使用者決定.
 
-Next: 使用者實機驗收；本輪無執行中工作.
+Next: 等使用者回答兩個問題後，再決定是否加模型與實測.
 
-Artifacts: docs/explain/2026-11-05-upgrade-result.html；.agentflow/artifacts/A-001-upgrade/acceptance-delivery.md.
+Artifacts: docs/explain/2026-11-05-tea-asr-11-evaluation.html.
 
 Archived eras: none.
 
@@ -200,4 +200,65 @@ Streams: none.
 
 # → Ask / A-002 (schsu)
 
-+
++ godev 請幫我評估一下TEA-ASR-1.1 ，看起來速度與品質都比breeze asr 25好
+
+---
+
+## [RUN-001] Event — 2026-11-05 17:52:37 +0800 (A-002)
+
+- 採 direct 路線。本輪只做評估，沒有改任何程式或設定；既有的 Overlay、.gitignore 修改保持原樣，屬先前工作。
+- 已查官方模型說明頁數字：四組測試 TEA-ASR-1.1 的混合錯誤率全部低於 Breeze-ASR-25，台灣中文那組 8.03 降到 3.58。
+- 速度主張查不到來源。兩邊說明頁都沒有速度數字；TEA-ASR-1.1 是 20 億參數，不能假設更快。真正的速度候選是 780M 的 mini 版。
+- 已檢查本專案後端：transcribe_server.py 已有 transcribe_qwen3 與 _load_qwen3，AppState.swift 已列 qwen3-asr-0.6b。TEA-ASR 同屬 Qwen3-ASR 家族，接入成本低。
+- 已用 Hugging Face API 核對檔案清單：Maxkuo/TEA-ASR-1.1-mlx-q8 缺 preprocessor_config.json 與 generation_config.json，下載數 38、收藏 0，屬第三方轉檔。
+- 本輪沒有下載或執行任何模型；速度、延遲與記憶體峰值全部未實測。
+
+# ← Reply / A-002
+
+* _2026-11-05 17:52:37 +0800 (claude-opus-5/low)_
+
+## [SUMMARY]
+
+- 品質部分你的判斷正確，速度部分查不到證據；建議先加成可選模型實測，不要直接換預設值。需要你決定要不要我動手。
+
+## [FINAL REPORT]
+
+1. 「godev 請幫我評估一下TEA-ASR-1.1 ，看起來速度與品質都比breeze asr 25好」
+
+   - 評估完成。本輪沒有修改任何程式或設定。
+
+   - **品質：正確。** 官方說明頁的四組測試，TEA-ASR-1.1 的混合錯誤率全部低於 Breeze-ASR-25。台灣中文日常語音那組從 8.03 降到 3.58，錯字量大約只剩四成五。連 780M 的 mini 版也四組全贏。
+
+   - **速度：查不到證據。** TEA-ASR-1.1 與 Breeze-ASR-25 的說明頁都沒有提供速度或延遲數字。TEA-ASR-1.1 有 20 億參數，比 Breeze 的約 15 億更大，不能假設它更快。若要追求速度，真正的候選是 780M 的 TEA-ASR-1.1-mini。
+
+   - **接入成本低。** 本專案後端已支援同家族的 Qwen3-ASR：`backend/transcribe_server.py` 已有 `transcribe_qwen3` 與 `_load_qwen3`，`TypelessMLX/Sources/AppState.swift` 已列 `qwen3-asr-0.6b`。加 TEA-ASR 主要是加模型來源與清單項目，不需要新框架。
+
+   - **三個要注意的風險。** 一是必須過濾輸出中看不見的私用區字元（U+E000 到 U+F8FF），漏掉會夾帶垃圾字元。二是唯一現成的 MLX 版本 `Maxkuo/TEA-ASR-1.1-mlx-q8` 缺 `preprocessor_config.json` 與 `generation_config.json`，能否被 `mlx_audio.stt` 載入必須實測。三是該版本下載數 38、收藏 0、非原作者發布，信任度低。
+
+   - **建議：分兩步。** 先把 TEA-ASR-1.1 與 mini 加成可選模型，用你自己的 20 到 30 段語料同時量正確率、延遲與記憶體，再依結果決定預設值。
+
+   - **未驗證。** 本輪沒有下載或執行 TEA-ASR-1.1，所有品質數字來自模型作者自己的評測；速度、延遲、記憶體與實際載入全部未測。我自己核對了報告內的每個數字與檔案清單來源。
+
+   - **Key Records — read these first**
+
+     [TEA-ASR-1.1 評估報告](../docs/explain/2026-11-05-tea-asr-11-evaluation.html)：完整比較表、四個風險、兩種模型來源選項與建議步驟。
+
+## Questions (batched — each with a suggested default)
+
+1. 要不要我把 TEA-ASR-1.1 與 TEA-ASR-1.1-mini 加成可選模型，並做一次實測比較？
+
+   - Suggested default: 要，但只加成可選模型，預設值仍保留 Breeze-ASR-25。
+
+   - ans:
+
+2. 模型來源要用現成的第三方 MLX 版本，還是比照 Breeze 從原廠權重自己轉換量化？
+
+   - Suggested default: 自己轉換量化，來源才是原作者，而且 mini 版也做得出來。
+
+   - ans:
+
+---
+
+# → Ask / A-003 (schsu)
+
++ 1. 你試著提交 2. 可以，沒第三方就自己量化
