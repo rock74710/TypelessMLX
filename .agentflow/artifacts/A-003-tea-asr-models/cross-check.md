@@ -1,6 +1,6 @@
 # Cross-check: TEA-ASR-1.1 as optional models
 
-2026-11-05 18:18:41 +0800 — reviewer: Claude Opus 5, effort: high
+* _2026-11-05 18:18:41 +0800 (claude-opus-5/high)_
 
 Reviewed commit: c127ef0ca30a01cae2fa3ac19212c08490a7c264
 
@@ -126,6 +126,8 @@ speed") and duplicates only a one-line regex; acceptable.
 ## Verdict: PASS
 
 ## Self-check
+
+Self-check: 以下列出實際檢查的檔案、執行的命令，以及無法驗證的項目。
 
 Inspected:
 - `git show --stat c127ef0` and the full `git show c127ef0` diff.
