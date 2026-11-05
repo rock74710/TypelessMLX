@@ -8,21 +8,21 @@
 
 - **Goal:** 交付日常配置建議，明確標示 mini BF16，新增完整版 Q5 可選模型，保留預設與既有選項.
 
-- **Last update:** 2026-11-05 22:29:48 +0800.
+- **Last update:** 2026-11-05 22:44:07 +0800.
 
-- **Evidence commit:** uncommitted.
+- **Evidence commit:** ce5b0b054080f6338a309ad44850b59da1b24438.
 
 ## Overall state
 
-- **State:** active.
+- **State:** complete.
 
-- **Reason:** Q5 接入與驗證未完成.
+- **Reason:** 兩選項接入、實機後端驗證、套件與獨立 QC 完成；根紀錄提交仍待既有 hook 問題回答.
 
 - **Total:** 4.
 
-- **Completed:** 3.
+- **Completed:** 4.
 
-- **Remaining:** 1.
+- **Remaining:** 0.
 
 ## Accepted task checklist
 
@@ -32,7 +32,7 @@
 
 - [x] **T-3:** 主代理驗證 Q5 真實準備、狀態與正式轉錄路徑，確認 Chinese 選項、私用區清理與未準備拒絕。僅使用已核對來源與既有合成語音。證明：實際命令退出碼與輸出；失敗保留錯誤並修正本輪範圍。Proof: verification.md、model-verification.json；release、八組 Swift、31 個 Python、正式 Q5 準備與轉錄、真實 Swift/Python marker 全數通過。Source: A-005 第二項.
 
-- [ ] **T-4:** 保存 HTML 接入結果、獨立審查與本輪紀錄。只提交本輪來源與記錄；不改既有 Overlay/.gitignore/其他文件。根 devlog hook 略過仍待先前回答，不視新請求為略過授權。證明：主代理 diff 檢查與 QC 三項判定。Source: A-005.
+- [x] **T-4:** 保存 HTML 接入結果、獨立審查與本輪紀錄。只提交本輪來源與記錄；不改既有 Overlay/.gitignore/其他文件。根 devlog hook 略過仍待先前回答，不視新請求為略過授權。證明：主代理 diff 檢查與 QC 三項判定。Proof: cross-check.md 的 Outcome/Minimality/Conformance 均 PASS，主代理已讀原始報告並核對來源；HTML、實作與驗證已交付，根 devlog 先留本機。Source: A-005.
 
 ## Accepted scope changes
 
@@ -40,29 +40,29 @@
 
 ## Current recovery
 
-- **Current item:** T-4.
+- **Current item:** none.
 
-- **Last proven result:** 日常配置說明已提交；mini BF16 已有來源與清單項目；Q5 目前只有實驗檔案.
+- **Last proven result:** 兩模型正式 marker 通過，Q5 實際準備與轉錄通過，release/八組 Swift/31 個 Python/簽章套件與獨立 QC 均通過.
 
 - **Active blocker or running process:** None.
 
-- **Next safe action:** 獨立 QC 與交付記錄.
+- **Next safe action:** none.
 
 - **Expected changed files:** TypelessMLX/Sources/AppState.swift, TypelessMLX/Sources/ModelReadiness.swift, TypelessMLX/Sources/SettingsView.swift, TypelessMLX/Tests/ModelReadiness/main.swift, backend/model_manifest.json, backend/transcribe_server.py, backend/model_validation.py（如必要）, backend/test_tea_q5_support.py, backend/test_tea_asr_support.py（如必要）, docs/explain/2026-11-05-daily-asr-configuration.html, .agentflow/artifacts/A-005-tea-options/, .agentflow/devlog.md.
 
 ## Completion proof
 
-- **All accepted tasks checked:** no.
+- **All accepted tasks checked:** yes.
 
 - **Blocking accepted decision:** none.
 
 - **Operation running:** no.
 
-- **Next action remaining:** T-4.
+- **Next action remaining:** none.
 
-- **Evidence status:** current.
+- **Evidence status:** complete.
 
-- **Judgment:** active.
+- **Judgment:** complete.
 
 ## Update meaning
 
