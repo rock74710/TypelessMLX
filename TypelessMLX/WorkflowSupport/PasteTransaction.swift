@@ -2,6 +2,12 @@ import Cocoa
 
 public enum PasteEligibility { case allowed, targetChanged, secure, missingPermission }
 
+/// 比對錄音開始時抓到的目標資訊。`nil` 表示該項當時沒抓到，不列入比對；
+/// `false` 表示抓到過但現在不符或消失，必須阻擋貼上。
+public func capturedFactsAgree(_ comparisons: [Bool?]) -> Bool {
+    comparisons.allSatisfy { $0 ?? true }
+}
+
 /// 在主執行緒序列化，包含還原等待期間。測試使用獨立剪貼簿與注入排程。
 public final class PasteTransaction {
     public typealias Snapshot = [[NSPasteboard.PasteboardType: Data]]

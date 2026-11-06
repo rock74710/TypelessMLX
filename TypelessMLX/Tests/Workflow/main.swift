@@ -138,4 +138,10 @@ let fileAttrs = try FileManager.default.attributesOfItem(atPath: limit.url(for: 
 check((fileAttrs[.posixPermissions] as? NSNumber)?.intValue == 0o600, "private recording")
 try limit.clear()
 check(limit.identifiers.isEmpty, "clear all recovery recordings")
+// 目標比對：沒抓到的資訊不阻擋貼上（例如 LINE 沒有可用的選取範圍）。
+check(capturedFactsAgree([nil, nil, nil]), "uncaptured facts allow paste")
+check(capturedFactsAgree([true, nil, true]), "captured and matching facts allow paste")
+check(!capturedFactsAgree([true, false, nil]), "a changed captured fact blocks paste")
+check(!capturedFactsAgree([nil, nil, false]), "a vanished captured fact blocks paste")
+
 print("TypelessMLXWorkflowTests passed")
