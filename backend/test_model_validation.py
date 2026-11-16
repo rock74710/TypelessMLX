@@ -188,7 +188,6 @@ class ModelValidationTests(unittest.TestCase):
         manifest = load_model_manifest()
         models = manifest["models"]
         for model_id in (
-            "qwen3-asr-0.6b",
             "breeze-asr-25",
             "whisper-large-v3",
             "whisper-medium",

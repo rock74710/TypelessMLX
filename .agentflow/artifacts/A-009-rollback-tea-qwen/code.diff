@@ -1,0 +1,1403 @@
+diff --git a/README.md b/README.md
+index aab6081..0e17569 100644
+--- a/README.md
++++ b/README.md
+@@ -16,7 +16,6 @@
+ - 🔌 **本機優先**：macOS 26+ 新 Speech API 與 MLX 模型在本機推理；舊系統相容模式由 Apple Speech 服務決定是否需要連線
+ - 🎛️ **多模型支援**：
+   - Breeze-ASR-25 8-bit（台灣中英高精度；FP16 相容 fallback）
+-  - Qwen3-ASR-0.6B（中文精度最佳，推薦）
+   - Whisper Large v3 / Medium / Small（多語言）
+   - macOS 原生語音辨識（無需 Python；26+ 新 API／相容模式自動路由）
+ - 🗑️ **語助詞過濾**（選用）：自動移除「呃」「嗯」等猶豫音
+@@ -39,7 +38,6 @@
+ | 模型 | 大小 | 說明 |
+ |------|------|------|
+ | macOS 原生語音辨識 | 0 MB | 快速模式；26+ 優先新 API，不支援時自動使用相容模式 |
+-| Qwen3-ASR-0.6B | ~1 GB | 直接從 HuggingFace 下載，中文精度最佳 |
+ | Breeze-ASR-25 8-bit | ~1.5 GB | 優先使用本機量化 artifact；缺少時沿用舊 FP16 或既有 HF repo |
+ | Whisper Large v3 | ~3.1 GB | 多語言最高精度 |
+ | Whisper Medium | ~1.5 GB | 多語言中等 |
+@@ -59,7 +57,7 @@
+ 
+ 快速模式使用 macOS 原生語音辨識，**一般情況無需下載模型即可立即使用**。在 macOS 26 以上，系統會在能力、請求語系與 Speech asset 都符合時優先使用新的 `SpeechAnalyzer`／`SpeechTranscriber`；若版本、精確 locale（例如 `zh-TW`）、asset 或推論不支援，會在 runtime 自動回退相容模式，仍可完成聽寫。
+ 
+-如需台灣中英高精度，可在設定中切換至 Qwen3-ASR 或 Breeze-ASR-25。Breeze 會依序使用
++如需台灣中英高精度，可在設定中切換至 Breeze-ASR-25。Breeze 會依序使用
+ `~/.local/share/typelessmlx/models/breeze-asr-25-mlx-8bit`、既有的
+ `~/.local/share/typelessmlx/models/breeze-asr-25-mlx`，最後才使用既有
+ `schsu/breeze-asr-25-mlx` HF repo；因此既有 FP16 使用者不需要重新下載。
+@@ -125,7 +123,7 @@ export SIGN_IDENTITY="Apple Development: Your Name (TEAMID)"
+         └─ AudioRecorder (AVAudioEngine, WAV)
+             ├─ macOS 26+：SpeechAnalyzer + SpeechTranscriber（精確 locale／asset 可用時）
+             ├─ macOS 13–25 或不支援時：SFSpeechRecognizer 相容模式
+-            └─ Breeze / Qwen / Whisper：WhisperBridge → transcribe_server.py
++            └─ Breeze / Whisper：WhisperBridge → transcribe_server.py
+                 └─ mlx_whisper / mlx_audio（本機推理）
+                 └─ TextRefiner (Apple Intelligence, 選用)
+             └─ TextPaster (NSPasteboard + CGEvent Cmd+V)
+@@ -197,9 +195,9 @@ A: 這是 macOS 26 啟用 Apple Intelligence 時的系統提示，**可以拒絕
+ **Q: 文字貼入後多了空格？**  
+ A: 在英文輸入法下剪貼簿可能自動加空格，可切換至中文輸入法後再試。
+ 
+-**Q: Breeze-ASR-25 或 Qwen3-ASR 下載失敗？**  
++**Q: Breeze-ASR-25 下載失敗？**  
+ A: Breeze 會先使用本機 8-bit 或既有 FP16 artifact；若兩者都不存在，才需要連線使用公開的
+-`schsu/breeze-asr-25-mlx` repo。Qwen3 則可確認網路連線後重試；必要時可手動執行：
++`schsu/breeze-asr-25-mlx` repo。確認網路連線後重試；必要時可手動執行：
+ `hf download schsu/breeze-asr-25-mlx`。
+ 
+ **Q: 下載後出現「無法驗證開發者」或「可能有害」警告？**
+diff --git a/TypelessMLX/Sources/AppState.swift b/TypelessMLX/Sources/AppState.swift
+index 7376566..80ff690 100644
+--- a/TypelessMLX/Sources/AppState.swift
++++ b/TypelessMLX/Sources/AppState.swift
+@@ -46,9 +46,6 @@ class AppState: ObservableObject {
+         .appendingPathComponent(".local/share/typelessmlx/models/breeze-asr-25-mlx-8bit")
+     static let breezeFP16ModelURL: URL = FileManager.default.homeDirectoryForCurrentUser
+         .appendingPathComponent(".local/share/typelessmlx/models/breeze-asr-25-mlx")
+-    static let teaQ5ModelID = "tea-asr-11-q5"
+-    static let teaQ5ModelURL: URL = FileManager.default.homeDirectoryForCurrentUser
+-        .appendingPathComponent(".local/share/typelessmlx/models/tea-asr-11-mlx-q5")
+ 
+     static func isUsableModelDirectory(_ url: URL) -> Bool {
+         ModelReadiness.isReady(directoryURL: url, modelID: Self.breezeModelID)
+@@ -77,7 +74,8 @@ class AppState: ObservableObject {
+     }
+ 
+     // Settings (persisted via AppStorage)
+-    @AppStorage("selectedModelID") var selectedModelID: String = "macos-speech" {
++    static let defaultModelID = "macos-speech"
++    @AppStorage("selectedModelID") var selectedModelID: String = AppState.defaultModelID {
+         didSet {
+             guard oldValue != selectedModelID else { return }
+             updatePermissionState()
+@@ -136,30 +134,6 @@ class AppState: ObservableObject {
+             description: "macOS 新語音辨識（26+）／相容模式（不需下載、不需 Python）",
+             isLocal: true, modelType: "macos"
+         ),
+-        MLXModel(
+-            id: "qwen3-asr-0.6b",
+-            repoOrPath: "mlx-community/Qwen3-ASR-0.6B-8bit",
+-            description: "Qwen3-ASR 0.6B（中文精度最佳，~1GB，推薦）",
+-            isLocal: false, modelType: "qwen3"
+-        ),
+-        MLXModel(
+-            id: "tea-asr-11-mini",
+-            repoOrPath: "JacobLinCool/TEA-ASR-1.1-mini",
+-            description: "TEA-ASR-1.1 mini BF16（台灣中文，約 1.6GB，實測比 Breeze 快）",
+-            isLocal: false, modelType: "qwen3"
+-        ),
+-        MLXModel(
+-            id: teaQ5ModelID,
+-            repoOrPath: teaQ5ModelURL.path,
+-            description: "TEA-ASR-1.1 完整版 Q5（台灣中文，約 1.8GB）",
+-            isLocal: true, modelType: "qwen3"
+-        ),
+-        MLXModel(
+-            id: "tea-asr-11",
+-            repoOrPath: "JacobLinCool/TEA-ASR-1.1",
+-            description: "TEA-ASR-1.1（台灣中文精度最高，約 4.1GB）",
+-            isLocal: false, modelType: "qwen3"
+-        ),
+         MLXModel(
+             id: breezeModelID,
+             repoOrPath: breezeRemoteRepo,
+@@ -225,9 +199,6 @@ class AppState: ObservableObject {
+             )
+             return Self.breezeRemoteRepo
+         }
+-        if model.id == Self.teaQ5ModelID {
+-            return model.repoOrPath
+-        }
+         if model.isLocal {
+             if FileManager.default.fileExists(atPath: model.repoOrPath) {
+                 return model.repoOrPath
+@@ -248,6 +219,18 @@ class AppState: ObservableObject {
+             )
+             hotkeyKeyCode = HotkeyDefinition.defaultDefinition.keyCode
+         }
++        // A persisted selection may name a model that no longer exists (for
++        // example a removed TEA/Qwen3 option). `selectedModel` already falls
++        // back to the first entry, but leaving the stale ID in AppStorage made
++        // the settings list show nothing selected. Rewrite it once instead.
++        let persistedModelID = selectedModelID
++        if !Self.availableModels.contains(where: { $0.id == persistedModelID }) {
++            logWarn(
++                "AppState",
++                "Persisted model \(persistedModelID) is no longer available; falling back to \(Self.defaultModelID)"
++            )
++            selectedModelID = Self.defaultModelID
++        }
+         inputGainDB = AudioGainProcessor.normalizedGain(inputGainDB)
+         loadHistory()
+         _ = recoveryStore
+diff --git a/TypelessMLX/Sources/ModelReadiness.swift b/TypelessMLX/Sources/ModelReadiness.swift
+index 7c12763..fb93a29 100644
+--- a/TypelessMLX/Sources/ModelReadiness.swift
++++ b/TypelessMLX/Sources/ModelReadiness.swift
+@@ -218,39 +218,28 @@ enum ModelReadiness {
+         modelID: String,
+         revision: String
+     ) -> (requiredFiles: [String], revision: String)? {
+-        guard let manifest = readManifest() else {
++        guard let manifest = readManifest(),
++              let models = manifest["models"] as? [String: Any],
++              let spec = models[modelID] as? [String: Any],
++              let remoteRevision = spec["revision"] as? String,
++              let requiredFiles = spec["required_files"] as? [String: Any] else {
+             return nil
+         }
+ 
+-        if let models = manifest["models"] as? [String: Any],
+-           let spec = models[modelID] as? [String: Any],
+-           let remoteRevision = spec["revision"] as? String,
+-           let requiredFiles = spec["required_files"] as? [String: Any] {
+-            if modelID == "breeze-asr-25",
+-               let sources = manifest["conversion_sources"] as? [String: Any],
+-               let source = sources["breeze-asr-25-canonical"] as? [String: Any],
+-               let sourceRevision = source["revision"] as? String {
+-                if revision == "local:breeze-8bit:\(remoteRevision)" {
+-                    return (["config.json", "quantization_manifest.json", "weights.safetensors"].sorted(), revision)
+-                }
+-                if revision == "local:breeze-fp16:\(sourceRevision)" {
+-                    return (["config.json", "conversion_manifest.json", "weights.safetensors"].sorted(), revision)
+-                }
++        if modelID == "breeze-asr-25",
++           let sources = manifest["conversion_sources"] as? [String: Any],
++           let source = sources["breeze-asr-25-canonical"] as? [String: Any],
++           let sourceRevision = source["revision"] as? String {
++            if revision == "local:breeze-8bit:\(remoteRevision)" {
++                return (["config.json", "quantization_manifest.json", "weights.safetensors"].sorted(), revision)
++            }
++            if revision == "local:breeze-fp16:\(sourceRevision)" {
++                return (["config.json", "conversion_manifest.json", "weights.safetensors"].sorted(), revision)
+             }
+-
+-            guard revision == remoteRevision else { return nil }
+-            return (requiredFiles.keys.sorted(), remoteRevision)
+-        }
+-
+-        if let localModels = manifest["local_models"] as? [String: Any],
+-           let spec = localModels[modelID] as? [String: Any],
+-           let localRevision = spec["revision"] as? String,
+-           let requiredFiles = spec["required_files"] as? [String: Any],
+-           revision == localRevision {
+-            return (requiredFiles.keys.sorted(), localRevision)
+         }
+ 
+-        return nil
++        guard revision == remoteRevision else { return nil }
++        return (requiredFiles.keys.sorted(), remoteRevision)
+     }
+ 
+     private static func readManifest() -> [String: Any]? {
+diff --git a/TypelessMLX/Sources/SettingsView.swift b/TypelessMLX/Sources/SettingsView.swift
+index a370999..eab1d72 100644
+--- a/TypelessMLX/Sources/SettingsView.swift
++++ b/TypelessMLX/Sources/SettingsView.swift
+@@ -323,10 +323,10 @@ struct ModelRow: View {
+ 
+             // Right: action buttons + selected checkmark
+             HStack(spacing: 6) {
+-                if model.modelType == "macos" {
++                if model.id == "macos-speech" {
+                     // No download needed — built into macOS
+                     EmptyView()
+-                } else {
++                } else if !model.isLocal {
+                     if isDownloading {
+                         HStack(spacing: 4) {
+                             ProgressView().scaleEffect(0.7).frame(width: 14, height: 14)
+@@ -362,7 +362,7 @@ struct ModelRow: View {
+ 
+     @ViewBuilder
+     private var cacheStatusBadge: some View {
+-        if model.modelType == "macos" {
++        if model.isLocal {
+             // macOS built-in — always ready, no badge needed
+             EmptyView()
+         } else if isDownloading {
+diff --git a/TypelessMLX/Tests/ModelReadiness/main.swift b/TypelessMLX/Tests/ModelReadiness/main.swift
+index 3739523..ad40c86 100644
+--- a/TypelessMLX/Tests/ModelReadiness/main.swift
++++ b/TypelessMLX/Tests/ModelReadiness/main.swift
+@@ -44,29 +44,6 @@ func editMarker(_ edit: (inout [String: Any]) -> Void) throws {
+     try JSONSerialization.data(withJSONObject: marker).write(to: url)
+ }
+ func ready() -> Bool { ModelReadiness.isReady(directoryURL: root, modelID: "whisper-small") }
+-let localQ5Fixture = """
+-import json, pathlib, sys
+-sys.path.insert(0, 'backend')
+-from model_validation import MODEL_MANIFEST, READY_MARKER_NAME
+-root=pathlib.Path(sys.argv[1]).resolve()
+-spec=MODEL_MANIFEST['local_models']['tea-asr-11-q5']
+-files=sorted(spec['required_files'])
+-fingerprint=[]
+-for name in files:
+-    path=root/name
+-    path.write_bytes(('fixture '+name).encode())
+-    info=path.stat()
+-    fingerprint.append({'path':name,'size':info.st_size,'mtime_ms':info.st_mtime_ns//1_000_000,'inode':info.st_ino,'device':info.st_dev})
+-marker={'schema_version':1,'status':'ready','model_id':'tea-asr-11-q5','revision':spec['revision'],'model_path':str(root),'required_files':files,'fingerprint':fingerprint,'loader':'mlx_audio.stt.utils.load_model(strict=True)'}
+-(root/READY_MARKER_NAME).write_text(json.dumps(marker))
+-"""
+-func createLocalQ5Fixture() throws {
+-    let process = Process()
+-    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+-    process.arguments = ["python3", "-c", localQ5Fixture, root.path]
+-    try process.run(); process.waitUntilExit()
+-    check(process.terminationStatus == 0, "Python local Q5 fixture generation")
+-}
+ try createFixture()
+ if !ready() {
+     let markerData = try Data(contentsOf: root.appendingPathComponent(".typelessmlx-model-ready.json"))
+@@ -96,7 +73,5 @@ try createFixture(symlink: true)
+ check(ready(), "HF-style symlink stat parity with Python")
+ try Data("changed".utf8).write(to: root.appendingPathComponent("actual-weights"))
+ check(!ready(), "changed symlink target invalidates marker")
+-try createLocalQ5Fixture()
+-check(ModelReadiness.isReady(directoryURL: root, modelID: "tea-asr-11-q5"), "Swift accepts local_models Q5 readiness marker")
+ check(ModelReadiness.isReady(directoryURL: root, modelID: "macos-speech"), "native speech needs no model files")
+ print("ModelReadiness Swift/Python contract tests passed")
+diff --git a/backend/model_manifest.json b/backend/model_manifest.json
+index 9b7f68b..8ca5e39 100644
+--- a/backend/model_manifest.json
++++ b/backend/model_manifest.json
+@@ -8,56 +8,6 @@
+     "content_sha256": "Computed from the exact pinned file bytes; the Hub-reported Git blob SHA-1 remains the trust anchor."
+   },
+   "models": {
+-    "qwen3-asr-0.6b": {
+-      "model_type": "qwen3",
+-      "repo_id": "mlx-community/Qwen3-ASR-0.6B-8bit",
+-      "revision": "89e96d92ba34aca20b3e29fb10cc284097d1219f",
+-      "required_files": {
+-        "chat_template.json": {"size": 1161, "algorithm": "git-sha1", "digest": "c44736493efd71ec96218cc626904698cdb13235"},
+-        "config.json": {"size": 7187, "algorithm": "git-sha1", "digest": "845f0d3848c5240a7eee9e1676cbe241c1b92585"},
+-        "generation_config.json": {"size": 142, "algorithm": "git-sha1", "digest": "7382a4d347c0a865b76bb1b8277f66a5ac312854"},
+-        "merges.txt": {"size": 1671853, "algorithm": "git-sha1", "digest": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"},
+-        "model.safetensors": {"size": 1006229426, "algorithm": "sha256", "digest": "b5bfe4abc1b4c6e58b633096682ec2b6297298add1527119936107d211adf0e8"},
+-        "model.safetensors.index.json": {"size": 71815, "algorithm": "git-sha1", "digest": "19ddb6277777ec48662d9942f1191d8795308bfd"},
+-        "preprocessor_config.json": {"size": 330, "algorithm": "git-sha1", "digest": "8f7f07346466d5d494ec0d4969d1c3d0190eed72"},
+-        "tokenizer_config.json": {"size": 12487, "algorithm": "git-sha1", "digest": "b93109843922a40c6654c5449d3bf95372267c66"},
+-        "vocab.json": {"size": 2776833, "algorithm": "git-sha1", "digest": "4783fe10ac3adce15ac8f358ef5462739852c569"}
+-      }
+-    },
+-    "tea-asr-11": {
+-      "model_type": "qwen3",
+-      "repo_id": "JacobLinCool/TEA-ASR-1.1",
+-      "transcribe_options": {"language": "Chinese"},
+-      "revision": "bda08df76d4fd6b487b4a1dd7f0bddf8541696f8",
+-      "required_files": {
+-        "added_tokens.json": {"size": 1566, "algorithm": "git-sha1", "digest": "0392e6cfed1ceb0679ecad2450fbacc40dfca138"},
+-        "chat_template.jinja": {"size": 1099, "algorithm": "git-sha1", "digest": "5a49c7491040017bb9018327dc1fcc2d8a993798"},
+-        "config.json": {"size": 5820, "algorithm": "git-sha1", "digest": "cc2e204350cdf772716b3203cfdb20e1b7bf8e36"},
+-        "generation_config.json": {"size": 200, "algorithm": "git-sha1", "digest": "9547c80451d7b1ec8f64a453a8f8de1e30a036c4"},
+-        "model.safetensors": {"size": 4076191640, "algorithm": "sha256", "digest": "1e9db0943be34be1e6d13b9a895dfccfe941de045bba1b502d8449431ee79ea2"},
+-        "preprocessor_config.json": {"size": 357, "algorithm": "git-sha1", "digest": "75e4c8b236a4eb03aff21b82e719030f3b0f8721"},
+-        "special_tokens_map.json": {"size": 1008, "algorithm": "git-sha1", "digest": "fca9909b535ff91b68474e5ee7258e1574e60d1e"},
+-        "tokenizer.json": {"size": 5695379, "algorithm": "git-sha1", "digest": "c5a02235e85e075a3cd82092a89047782c2cc2f8"},
+-        "tokenizer_config.json": {"size": 12517, "algorithm": "git-sha1", "digest": "8a1c2ab6e5e14db2c87839d654915c0d77d41fdb"}
+-      }
+-    },
+-    "tea-asr-11-mini": {
+-      "model_type": "qwen3",
+-      "repo_id": "JacobLinCool/TEA-ASR-1.1-mini",
+-      "transcribe_options": {"language": "Chinese"},
+-      "revision": "98c58048572b44839dfcfa60de3ad7e365a5b232",
+-      "required_files": {
+-        "added_tokens.json": {"size": 1566, "algorithm": "git-sha1", "digest": "0392e6cfed1ceb0679ecad2450fbacc40dfca138"},
+-        "chat_template.jinja": {"size": 1099, "algorithm": "git-sha1", "digest": "5a49c7491040017bb9018327dc1fcc2d8a993798"},
+-        "config.json": {"size": 5819, "algorithm": "git-sha1", "digest": "1ed26db784ee155d338a447cfd1b2280c50a01ba"},
+-        "generation_config.json": {"size": 200, "algorithm": "git-sha1", "digest": "9547c80451d7b1ec8f64a453a8f8de1e30a036c4"},
+-        "model.safetensors": {"size": 1564926456, "algorithm": "sha256", "digest": "e47068bb2cab8117f7432f7dad1341f8a4c2d592fcb5b9fb88309c6f36abe7e7"},
+-        "preprocessor_config.json": {"size": 357, "algorithm": "git-sha1", "digest": "75e4c8b236a4eb03aff21b82e719030f3b0f8721"},
+-        "special_tokens_map.json": {"size": 1008, "algorithm": "git-sha1", "digest": "fca9909b535ff91b68474e5ee7258e1574e60d1e"},
+-        "tokenizer.json": {"size": 5695379, "algorithm": "git-sha1", "digest": "79aa623bf5dd496272fcbc2903fe929c9f1ae954"},
+-        "tokenizer_config.json": {"size": 12517, "algorithm": "git-sha1", "digest": "8a1c2ab6e5e14db2c87839d654915c0d77d41fdb"}
+-      }
+-    },
+     "breeze-asr-25": {
+       "model_type": "whisper",
+       "repo_id": "schsu/breeze-asr-25-mlx",
+@@ -101,28 +51,6 @@
+       }
+     }
+   },
+-  "local_models": {
+-    "tea-asr-11-q5": {
+-      "model_type": "qwen3",
+-      "path": "~/.local/share/typelessmlx/models/tea-asr-11-mlx-q5",
+-      "source_model_id": "tea-asr-11",
+-      "source_repo_id": "JacobLinCool/TEA-ASR-1.1",
+-      "source_revision": "bda08df76d4fd6b487b4a1dd7f0bddf8541696f8",
+-      "revision": "local:tea-asr-11-q5:bda08df76d4fd6b487b4a1dd7f0bddf8541696f8:q5-g64-affine",
+-      "quantization": {"bits": 5, "group_size": 64, "mode": "affine", "dtype": "bfloat16"},
+-      "transcribe_options": {"language": "Chinese"},
+-      "required_files": {
+-        "added_tokens.json": {"size": 1566, "algorithm": "sha256", "digest": "de40784677cbd1843cabe5fbee078c7e042cd0b62155f0810af5a13842e5722a"},
+-        "config.json": {"size": 7260, "algorithm": "sha256", "digest": "7e148db9ece47b8feda3d72bd8d511091ef837044320db4739eee891f1fe441b"},
+-        "generation_config.json": {"size": 200, "algorithm": "sha256", "digest": "c82553802c5a4871569fcc8f155b529a7188a2abc71e2616b029fb4494fa26ff"},
+-        "model.safetensors": {"size": 1818138127, "algorithm": "sha256", "digest": "4c06a166793c1fe7912ad7b113de1ffc47f883954a855765d48455d973adc36a"},
+-        "preprocessor_config.json": {"size": 357, "algorithm": "sha256", "digest": "0443a40d411d3caad769e7b59971fa6eae75926ed4b7e337e60da909eb38c1f7"},
+-        "special_tokens_map.json": {"size": 1008, "algorithm": "sha256", "digest": "7b376c510ccf9d88bb9bbee41dfc5052122e16e0dec1124a8d8983c59259a9f3"},
+-        "tokenizer.json": {"size": 5695379, "algorithm": "sha256", "digest": "cd76abfab7f2edf5346061f556310d8c06e28e067c99c176fbc2ba304a14b1df"},
+-        "tokenizer_config.json": {"size": 12517, "algorithm": "sha256", "digest": "7f335cbd3b6f1036808e23613c1c1919f8d5570c11cb55420e5094e036f45669"}
+-      }
+-    }
+-  },
+   "conversion_sources": {
+     "breeze-asr-25-canonical": {
+       "repo_id": "MediaTek-Research/Breeze-ASR-25",
+diff --git a/backend/model_validation.py b/backend/model_validation.py
+index 2ef1a63..70071c6 100644
+--- a/backend/model_validation.py
++++ b/backend/model_validation.py
+@@ -292,13 +292,6 @@ def remote_model_spec(model_id: str) -> dict[str, Any]:
+         raise ModelValidationError(f"No fixed remote model specification for {model_id}") from exc
+ 
+ 
+-def local_model_spec(model_id: str) -> dict[str, Any]:
+-    try:
+-        return MODEL_MANIFEST["local_models"][model_id]
+-    except KeyError as exc:
+-        raise ModelValidationError(f"No fixed local model specification for {model_id}") from exc
+-
+-
+ def read_conversion_provenance(
+     model_path: Path | str,
+     expected_source: dict[str, Any],
+diff --git a/backend/test_model_validation.py b/backend/test_model_validation.py
+index 23c4390..63ff2a8 100644
+--- a/backend/test_model_validation.py
++++ b/backend/test_model_validation.py
+@@ -188,7 +188,6 @@ class ModelValidationTests(unittest.TestCase):
+         manifest = load_model_manifest()
+         models = manifest["models"]
+         for model_id in (
+-            "qwen3-asr-0.6b",
+             "breeze-asr-25",
+             "whisper-large-v3",
+             "whisper-medium",
+diff --git a/backend/test_tea_asr_support.py b/backend/test_tea_asr_support.py
+deleted file mode 100644
+index 1c2b8f5..0000000
+--- a/backend/test_tea_asr_support.py
++++ /dev/null
+@@ -1,197 +0,0 @@
+-"""TEA-ASR-1.1 support: output cleanup, model routing, and tokenizer compatibility."""
+-
+-import json
+-import sys
+-import types
+-import unittest
+-from pathlib import Path
+-from unittest.mock import patch
+-
+-import model_validation
+-import transcribe_server
+-
+-
+-def _fake_mlx_audio(text: str, seen: dict | None = None) -> dict:
+-    generated = types.SimpleNamespace(text=text)
+-    utils_module = types.ModuleType("mlx_audio.stt.utils")
+-    utils_module.load_model = lambda _path: object()
+-    generate_module = types.ModuleType("mlx_audio.stt.generate")
+-
+-    def generate_transcription(**kwargs):
+-        if seen is not None:
+-            seen.update(kwargs)
+-        return generated
+-
+-    generate_module.generate_transcription = generate_transcription
+-    package = types.ModuleType("mlx_audio")
+-    package.__path__ = []
+-    stt_package = types.ModuleType("mlx_audio.stt")
+-    stt_package.__path__ = []
+-    return {
+-        "mlx_audio": package,
+-        "mlx_audio.stt": stt_package,
+-        "mlx_audio.stt.utils": utils_module,
+-        "mlx_audio.stt.generate": generate_module,
+-    }
+-
+-
+-class PrivateUseStrippingTests(unittest.TestCase):
+-    """TEA-ASR marks 1,161 Traditional tokens with a trailing private-use char."""
+-
+-    def test_private_use_marks_are_removed_from_output(self):
+-        marked = "我昨天用 MLX 跑語音辨識，速度很快"
+-        with patch.dict(sys.modules, _fake_mlx_audio(marked)):
+-            transcribe_server._qwen3_model = None
+-            transcribe_server._qwen3_model_path = None
+-            result = transcribe_server.transcribe_qwen3(
+-                "/fixture.wav", "/verified/tea", "zh"
+-            )
+-        self.assertEqual(result, "我昨天用 MLX 跑語音辨識，速度很快")
+-
+-    def test_ordinary_text_is_unchanged(self):
+-        with patch.dict(sys.modules, _fake_mlx_audio("嗯 原始辨識結果")):
+-            transcribe_server._qwen3_model = None
+-            transcribe_server._qwen3_model_path = None
+-            result = transcribe_server.transcribe_qwen3(
+-                "/fixture.wav", "/verified/tea", "zh"
+-            )
+-        self.assertEqual(result, "嗯 原始辨識結果")
+-
+-
+-class TranscribeOptionTests(unittest.TestCase):
+-    """The Whisper-style system prompt makes TEA split English words.
+-
+-    Observed on this machine: with that prompt TEA mini returned "m l x",
+-    without it "mlx".  The model card asks for language="Chinese" instead,
+-    so each manifest entry carries its own options.
+-    """
+-
+-    def _run(self, model_id: str) -> dict:
+-        spec = model_validation.remote_model_spec(model_id)
+-        cached = model_validation.cache_snapshot_path(spec["repo_id"], spec["revision"])
+-        seen: dict = {}
+-        with patch.dict(sys.modules, _fake_mlx_audio("文字", seen)):
+-            transcribe_server._qwen3_model = None
+-            transcribe_server._qwen3_model_path = None
+-            transcribe_server.transcribe_qwen3(
+-                "/fixture.wav", str(cached), "zh"
+-            )
+-        return seen
+-
+-    def test_tea_models_get_language_and_no_system_prompt(self):
+-        for model_id in ("tea-asr-11", "tea-asr-11-mini"):
+-            seen = self._run(model_id)
+-            self.assertEqual(seen.get("language"), "Chinese", model_id)
+-            self.assertNotIn("system_prompt", seen, model_id)
+-
+-    def test_existing_qwen3_model_keeps_its_system_prompt(self):
+-        seen = self._run("qwen3-asr-0.6b")
+-        self.assertIn("保留語氣詞", seen.get("system_prompt", ""))
+-        self.assertNotIn("language", seen)
+-
+-
+-class ManifestTests(unittest.TestCase):
+-    def test_both_tea_models_are_pinned_qwen3_entries(self):
+-        manifest = model_validation.load_model_manifest()
+-        for model_id, repo in (
+-            ("tea-asr-11", "JacobLinCool/TEA-ASR-1.1"),
+-            ("tea-asr-11-mini", "JacobLinCool/TEA-ASR-1.1-mini"),
+-        ):
+-            spec = manifest["models"][model_id]
+-            self.assertEqual(spec["model_type"], "qwen3")
+-            self.assertEqual(spec["repo_id"], repo)
+-            self.assertRegex(spec["revision"], r"^[0-9a-f]{40}$")
+-            required = spec["required_files"]
+-            # mlx_audio needs these to build the feature extractor and tokenizer.
+-            for name in (
+-                "config.json",
+-                "model.safetensors",
+-                "preprocessor_config.json",
+-                "tokenizer.json",
+-                "tokenizer_config.json",
+-            ):
+-                self.assertIn(name, required, f"{model_id} missing {name}")
+-            self.assertEqual(
+-                required["model.safetensors"]["algorithm"], "sha256"
+-            )
+-
+-
+-class Qwen3RoutingTests(unittest.TestCase):
+-    """Readiness must resolve by the requested model, not one hardcoded id."""
+-
+-    def test_ready_tea_mini_path_is_accepted(self):
+-        spec = model_validation.remote_model_spec("tea-asr-11-mini")
+-        cached = model_validation.cache_snapshot_path(spec["repo_id"], spec["revision"])
+-        with patch.object(transcribe_server, "resolve_model", return_value=str(cached)), \
+-             patch.object(Path, "is_dir", return_value=True), \
+-             patch.object(
+-                 transcribe_server,
+-                 "_remote_ready",
+-                 side_effect=lambda model_id, path: model_id == "tea-asr-11-mini",
+-             ):
+-            resolved = transcribe_server.require_ready_model_path(str(cached), "qwen3")
+-        self.assertEqual(Path(resolved), cached)
+-
+-    def test_unready_qwen3_model_is_refused(self):
+-        spec = model_validation.remote_model_spec("tea-asr-11")
+-        cached = model_validation.cache_snapshot_path(spec["repo_id"], spec["revision"])
+-        with patch.object(transcribe_server, "resolve_model", return_value=str(cached)), \
+-             patch.object(Path, "is_dir", return_value=True), \
+-             patch.object(transcribe_server, "_remote_ready", return_value=False):
+-            with self.assertRaises(model_validation.ModelValidationError):
+-                transcribe_server.require_ready_model_path(str(cached), "qwen3")
+-
+-
+-class TokenizerCompatibilityTests(unittest.TestCase):
+-    """TEA's tokenizer_config.json ships fix_mistral_regex.
+-
+-    transformers 5.3.0 then passes that key both explicitly and through
+-    **kwargs, so loading raises TypeError before any audio is read.
+-    """
+-
+-    @staticmethod
+-    def _fake_backend():
+-        class TokenizersBackend:
+-            def __init__(self, *args, **kwargs):
+-                self.seen = dict(kwargs)
+-                # Reproduces the transformers 5.3.0 duplicate-keyword call.
+-                self._patch_mistral_regex(
+-                    "tok",
+-                    None,
+-                    fix_mistral_regex=kwargs.get("fix_mistral_regex"),
+-                    **kwargs,
+-                )
+-
+-            @staticmethod
+-            def _patch_mistral_regex(tokenizer, name, *, fix_mistral_regex=None,
+-                                     **kwargs):
+-                return tokenizer
+-
+-        return TokenizersBackend
+-
+-    def test_duplicate_keyword_is_dropped_so_construction_succeeds(self):
+-        backend = self._fake_backend()
+-        with self.assertRaises(TypeError):
+-            backend(fix_mistral_regex=True, errors="replace")
+-        self.assertTrue(transcribe_server.patch_transformers_mistral_kwarg(backend))
+-        instance = backend(fix_mistral_regex=True, errors="replace")
+-        self.assertNotIn("fix_mistral_regex", instance.seen)
+-        self.assertEqual(instance.seen["errors"], "replace")
+-
+-    def test_patch_is_applied_once_and_leaves_other_kwargs_alone(self):
+-        backend = self._fake_backend()
+-        self.assertTrue(transcribe_server.patch_transformers_mistral_kwarg(backend))
+-        first = backend.__init__
+-        self.assertFalse(transcribe_server.patch_transformers_mistral_kwarg(backend))
+-        self.assertIs(backend.__init__, first)
+-        instance = backend(errors="replace")
+-        self.assertEqual(instance.seen, {"errors": "replace"})
+-
+-    def test_default_lookup_reports_whether_it_installed_the_wrapper(self):
+-        """Without transformers importable the helper must stay silent."""
+-        with patch.dict(sys.modules, {"transformers": None}):
+-            self.assertFalse(transcribe_server.patch_transformers_mistral_kwarg())
+-
+-
+-if __name__ == "__main__":
+-    unittest.main()
+diff --git a/backend/test_tea_q5_support.py b/backend/test_tea_q5_support.py
+deleted file mode 100644
+index 8089097..0000000
+--- a/backend/test_tea_q5_support.py
++++ /dev/null
+@@ -1,266 +0,0 @@
+-"""Full TEA-ASR Q5 model routing and readiness support."""
+-
+-from contextlib import ExitStack, contextmanager
+-import hashlib
+-import json
+-from pathlib import Path
+-import sys
+-import tempfile
+-import types
+-import unittest
+-from unittest.mock import patch
+-
+-import model_validation
+-import transcribe_server
+-
+-
+-def _file_spec(data: bytes) -> dict:
+-    return {
+-        "size": len(data),
+-        "algorithm": "sha256",
+-        "digest": hashlib.sha256(data).hexdigest(),
+-    }
+-
+-
+-def _test_config() -> bytes:
+-    return json.dumps({
+-        "model_type": "qwen3_asr",
+-        "dtype": "bfloat16",
+-        "quantization": {"bits": 5, "group_size": 64, "mode": "affine"},
+-        "quantization_config": {"bits": 5, "group_size": 64, "mode": "affine"},
+-    }).encode("utf-8")
+-
+-
+-class TeaQ5TestCase(unittest.TestCase):
+-    @contextmanager
+-    def q5_environment(self, root: Path, converted_weights: bytes = b"fixed q5 weights"):
+-        source_revision = "test-pinned-source"
+-        source = root / source_revision
+-        source.mkdir(parents=True)
+-        source_config = b"verified bf16 source config"
+-        source_weights = b"verified bf16 source weights"
+-        (source / "config.json").write_bytes(source_config)
+-        (source / "model.safetensors").write_bytes(source_weights)
+-
+-        output_config = _test_config()
+-        output_files = {
+-            "config.json": _file_spec(output_config),
+-            "model.safetensors": _file_spec(b"fixed q5 weights"),
+-        }
+-        target = root / "models" / "tea-asr-11-mlx-q5"
+-        spec = {
+-            "model_type": "qwen3",
+-            "path": str(target),
+-            "source_model_id": "tea-asr-11",
+-            "source_repo_id": "JacobLinCool/TEA-ASR-1.1",
+-            "source_revision": source_revision,
+-            "revision": f"local:tea-asr-11-q5:{source_revision}:q5-g64-affine",
+-            "quantization": {
+-                "bits": 5,
+-                "group_size": 64,
+-                "mode": "affine",
+-                "dtype": "bfloat16",
+-            },
+-            "transcribe_options": {"language": "Chinese"},
+-            "required_files": output_files,
+-        }
+-        source_spec = {
+-            "repo_id": spec["source_repo_id"],
+-            "revision": source_revision,
+-            "required_files": {
+-                "config.json": _file_spec(source_config),
+-                "model.safetensors": _file_spec(source_weights),
+-            },
+-        }
+-        manifest = dict(transcribe_server._MODEL_MANIFEST)
+-        manifest["local_models"] = {"tea-asr-11-q5": spec}
+-        converter = unittest.mock.Mock()
+-
+-        def convert(**kwargs):
+-            converter(**kwargs)
+-            output = Path(kwargs["mlx_path"])
+-            (output / "config.json").write_bytes(output_config)
+-            (output / "model.safetensors").write_bytes(converted_weights)
+-
+-        mlx_audio = types.ModuleType("mlx_audio")
+-        mlx_audio.__path__ = []
+-        convert_module = types.ModuleType("mlx_audio.convert")
+-        convert_module.convert = convert
+-        modules = {
+-            "mlx_audio": mlx_audio,
+-            "mlx_audio.convert": convert_module,
+-        }
+-
+-        with ExitStack() as stack:
+-            stack.enter_context(patch.object(transcribe_server, "_TEA_Q5_SPEC", spec))
+-            stack.enter_context(patch.object(transcribe_server, "_MODEL_MANIFEST", manifest))
+-            stack.enter_context(patch.object(
+-                transcribe_server, "_tea_q5_source_spec", return_value=source_spec
+-            ))
+-            loader = stack.enter_context(patch.object(
+-                transcribe_server, "_load_qwen3", return_value=True
+-            ))
+-            stack.enter_context(patch.object(
+-                transcribe_server, "_prepare_remote_model", return_value={"path": str(source)}
+-            ))
+-            stack.enter_context(patch.dict(sys.modules, modules))
+-            yield target, source, spec, converter, loader
+-
+-
+-class TeaQ5ManifestTests(unittest.TestCase):
+-    def test_full_q5_has_a_pinned_local_artifact_spec(self):
+-        manifest = model_validation.load_model_manifest()
+-        spec = manifest["local_models"]["tea-asr-11-q5"]
+-
+-        self.assertEqual(spec["model_type"], "qwen3")
+-        self.assertEqual(spec["source_model_id"], "tea-asr-11")
+-        self.assertEqual(spec["source_repo_id"], "JacobLinCool/TEA-ASR-1.1")
+-        self.assertEqual(spec["source_revision"], manifest["models"]["tea-asr-11"]["revision"])
+-        self.assertEqual(spec["quantization"], {
+-            "bits": 5,
+-            "group_size": 64,
+-            "mode": "affine",
+-            "dtype": "bfloat16",
+-        })
+-        self.assertEqual(spec["transcribe_options"], {"language": "Chinese"})
+-        for name in (
+-            "config.json",
+-            "model.safetensors",
+-            "added_tokens.json",
+-            "tokenizer_config.json",
+-            "special_tokens_map.json",
+-            "tokenizer.json",
+-            "generation_config.json",
+-            "preprocessor_config.json",
+-        ):
+-            self.assertIn(name, spec["required_files"])
+-            self.assertEqual(spec["required_files"][name]["algorithm"], "sha256")
+-        self.assertNotIn("minimal_injection_deployability.json", spec["required_files"])
+-        self.assertNotIn("model.safetensors.index.json", spec["required_files"])
+-
+-
+-class TeaQ5PreparationTests(TeaQ5TestCase):
+-    def test_prepare_verifies_source_then_publishes_and_marks_final_path(self):
+-        with tempfile.TemporaryDirectory() as temp_dir:
+-            with self.q5_environment(Path(temp_dir)) as (target, source, spec, converter, loader):
+-                self.assertEqual(
+-                    transcribe_server.check_model_status("tea-asr-11-q5")["status"],
+-                    "not_installed",
+-                )
+-                result = transcribe_server.prepare_model("tea-asr-11-q5")
+-
+-                self.assertEqual(result["status"], "ready")
+-                self.assertEqual(result["path"], str(target.resolve()))
+-                self.assertEqual(
+-                    transcribe_server.check_model_status("tea-asr-11-q5")["status"],
+-                    "ready",
+-                )
+-                marker = json.loads(
+-                    (target / model_validation.READY_MARKER_NAME).read_text(encoding="utf-8")
+-                )
+-                self.assertEqual(marker["model_path"], str(target.resolve()))
+-                self.assertEqual(marker["model_id"], "tea-asr-11-q5")
+-                self.assertEqual((source / "model.safetensors").read_bytes(), b"verified bf16 source weights")
+-                converter.assert_called_once()
+-                self.assertEqual(loader.call_count, 2)
+-                self.assertTrue(all(call.kwargs["strict"] for call in loader.call_args_list))
+-                self.assertEqual(
+-                    transcribe_server.require_ready_model_path(str(target), "qwen3"),
+-                    str(target.resolve()),
+-                )
+-                (target / "model.safetensors").write_bytes(b"tampered after readiness")
+-                self.assertEqual(
+-                    transcribe_server.check_model_status("tea-asr-11-q5")["status"],
+-                    "needs_repair",
+-                )
+-                with self.assertRaises(model_validation.ModelValidationError):
+-                    transcribe_server.require_ready_model_path(str(target), "qwen3")
+-
+-    def test_source_tampering_stops_before_conversion(self):
+-        with tempfile.TemporaryDirectory() as temp_dir:
+-            with self.q5_environment(Path(temp_dir)) as (_target, source, _spec, converter, _loader):
+-                (source / "model.safetensors").write_bytes(b"tampered source")
+-
+-                with self.assertRaises(model_validation.ModelValidationError):
+-                    transcribe_server.prepare_model("tea-asr-11-q5")
+-
+-                converter.assert_not_called()
+-
+-    def test_unexpected_conversion_hash_is_rejected_before_publish(self):
+-        with tempfile.TemporaryDirectory() as temp_dir:
+-            with self.q5_environment(
+-                Path(temp_dir), converted_weights=b"unexpected q5 weights"
+-            ) as (target, _source, _spec, converter, loader):
+-                with self.assertRaisesRegex(
+-                    model_validation.ModelValidationError, "differs from the pinned verified artifact"
+-                ):
+-                    transcribe_server.prepare_model("tea-asr-11-q5")
+-
+-                converter.assert_called_once()
+-                loader.assert_not_called()
+-                self.assertFalse(target.exists())
+-
+-    def test_unready_and_unknown_models_are_rejected(self):
+-        with tempfile.TemporaryDirectory() as temp_dir:
+-            with self.q5_environment(Path(temp_dir)) as (target, _source, _spec, _converter, _loader):
+-                target.mkdir(parents=True)
+-                with self.assertRaises(model_validation.ModelValidationError):
+-                    transcribe_server.require_ready_model_path(str(target), "qwen3")
+-            with self.assertRaises(model_validation.ModelValidationError):
+-                transcribe_server.prepare_model("unknown-model")
+-            with self.assertRaises(model_validation.ModelValidationError):
+-                transcribe_server.check_model_status("unknown-model")
+-
+-
+-class TeaQ5RoutingTests(TeaQ5TestCase):
+-    def test_local_q5_path_gets_chinese_options_and_strict_runtime_load(self):
+-        with tempfile.TemporaryDirectory() as temp_dir:
+-            with self.q5_environment(Path(temp_dir)) as (target, _source, spec, _converter, _loader):
+-                self.assertEqual(
+-                    transcribe_server._qwen3_transcribe_options(str(target)),
+-                    {"language": "Chinese"},
+-                )
+-
+-                seen = {}
+-                utils_module = types.ModuleType("mlx_audio.stt.utils")
+-                utils_module.load_model = lambda path, **kwargs: seen.update(
+-                    {"path": path, "loader_options": kwargs}
+-                ) or object()
+-                generate_module = types.ModuleType("mlx_audio.stt.generate")
+-
+-                def generate_transcription(**kwargs):
+-                    seen["generation"] = kwargs
+-                    return types.SimpleNamespace(text="辨識結果")
+-
+-                generate_module.generate_transcription = generate_transcription
+-                package = types.ModuleType("mlx_audio")
+-                package.__path__ = []
+-                stt_package = types.ModuleType("mlx_audio.stt")
+-                stt_package.__path__ = []
+-                modules = {
+-                    "mlx_audio": package,
+-                    "mlx_audio.stt": stt_package,
+-                    "mlx_audio.stt.utils": utils_module,
+-                    "mlx_audio.stt.generate": generate_module,
+-                }
+-                previous_model = transcribe_server._qwen3_model
+-                previous_path = transcribe_server._qwen3_model_path
+-                try:
+-                    transcribe_server._qwen3_model = None
+-                    transcribe_server._qwen3_model_path = None
+-                    with patch.dict(sys.modules, modules):
+-                        text = transcribe_server.transcribe_qwen3(
+-                            "/fixture.wav", str(target), "zh"
+-                        )
+-                finally:
+-                    transcribe_server._qwen3_model = previous_model
+-                    transcribe_server._qwen3_model_path = previous_path
+-
+-                self.assertEqual(text, "辨識結果")
+-                self.assertEqual(seen["loader_options"], {"strict": True})
+-                self.assertEqual(seen["generation"]["language"], "Chinese")
+-                self.assertNotIn("system_prompt", seen["generation"])
+-
+-
+-if __name__ == "__main__":
+-    unittest.main()
+diff --git a/backend/transcribe_server.py b/backend/transcribe_server.py
+index 0c3542c..ecff3be 100644
+--- a/backend/transcribe_server.py
++++ b/backend/transcribe_server.py
+@@ -4,15 +4,12 @@ TypelessMLX - Persistent MLX Whisper transcription server.
+ Communicates via newline-delimited JSON over stdin/stdout (JSON-RPC style).
+ """
+ import argparse
+-import functools
+ import gc
+ import sys
+ import json
+ import os
+ import platform
+ import re
+-import shutil
+-import tempfile
+ from pathlib import Path
+ import traceback
+ 
+@@ -22,16 +19,13 @@ from model_validation import (
+     cache_snapshot_path,
+     check_ready_marker,
+     find_ready_remote_path,
+-    local_model_spec,
+     load_model_manifest,
+     model_cache_size,
+     read_conversion_provenance,
+     read_quantization_provenance,
+     ready_marker_data,
+     remote_model_spec,
+-    publish_staged_artifact,
+     validate_and_mark,
+-    verify_files,
+ )
+ 
+ _HESITATION_RE = re.compile(
+@@ -40,51 +34,6 @@ _HESITATION_RE = re.compile(
+ )
+ 
+ 
+-# TEA-ASR-1.1 rewrites simplified-character tokens as Traditional Chinese and
+-# marks 1,161 of them with a trailing Unicode private-use character.  The
+-# tokenizer does not always strip those marks, so they must never reach the
+-# pasted text.
+-_PRIVATE_USE_RE = re.compile("[-]")
+-
+-
+-def strip_private_use(text: str) -> str:
+-    return _PRIVATE_USE_RE.sub("", text)
+-
+-
+-_MISTRAL_PATCH_FLAG = "_typelessmlx_drops_fix_mistral_regex"
+-
+-
+-def patch_transformers_mistral_kwarg(backend=None) -> bool:
+-    """Make transformers tolerate a tokenizer config that sets fix_mistral_regex.
+-
+-    TEA-ASR's tokenizer_config.json carries that Mistral-only flag.  transformers
+-    5.3.0 then passes it to its own helper both explicitly and through **kwargs,
+-    which raises TypeError before any audio is read.  The flag does not apply to
+-    this model family, so dropping it is safe.  Returns True when the wrapper is
+-    installed by this call.
+-    """
+-    if backend is None:
+-        try:
+-            from transformers import tokenization_utils_tokenizers as backend_module
+-
+-            backend = backend_module.TokenizersBackend
+-        except (ImportError, AttributeError):
+-            return False
+-
+-    original_init = backend.__init__
+-    if getattr(original_init, _MISTRAL_PATCH_FLAG, False):
+-        return False
+-
+-    @functools.wraps(original_init)
+-    def init_without_mistral_flag(self, *args, **kwargs):
+-        kwargs.pop("fix_mistral_regex", None)
+-        return original_init(self, *args, **kwargs)
+-
+-    setattr(init_without_mistral_flag, _MISTRAL_PATCH_FLAG, True)
+-    backend.__init__ = init_without_mistral_flag
+-    return True
+-
+-
+ def strip_hesitations(text: str) -> str:
+     text = _HESITATION_RE.sub('', text)
+     text = re.sub(r'[，、]\s*[，、]', '，', text)   # collapse duplicate punctuation
+@@ -120,8 +69,6 @@ def _is_usable_model(path: str) -> bool:
+         return _local_breeze_ready(str(expanded), "breeze-8bit")
+     if expanded.resolve() == Path(BREEZE_FP16_MODEL).expanduser().resolve():
+         return _local_breeze_ready(str(expanded), "breeze-fp16")
+-    if expanded.resolve() == _tea_q5_path().resolve():
+-        return _tea_q5_ready(expanded)
+     for model_id, spec in _MODEL_MANIFEST["models"].items():
+         cached = cache_snapshot_path(spec["repo_id"], spec["revision"])
+         if expanded.resolve() == cached.resolve():
+@@ -141,49 +88,6 @@ def send(data: dict):
+ _MODEL_MANIFEST = load_model_manifest()
+ _BREEZE_SOURCE = _MODEL_MANIFEST["conversion_sources"]["breeze-asr-25-canonical"]
+ _BREEZE_REMOTE_SPEC = _MODEL_MANIFEST["models"]["breeze-asr-25"]
+-_TEA_Q5_MODEL_ID = "tea-asr-11-q5"
+-_TEA_Q5_SPEC = local_model_spec(_TEA_Q5_MODEL_ID)
+-
+-
+-def _tea_q5_path() -> Path:
+-    return Path(_TEA_Q5_SPEC["path"]).expanduser()
+-
+-
+-def _tea_q5_source_spec() -> dict:
+-    source = remote_model_spec(_TEA_Q5_SPEC["source_model_id"])
+-    if (
+-        source["repo_id"] != _TEA_Q5_SPEC["source_repo_id"]
+-        or source["revision"] != _TEA_Q5_SPEC["source_revision"]
+-    ):
+-        raise ModelValidationError("TEA Q5 source does not match the pinned BF16 model")
+-    return source
+-
+-
+-def _tea_q5_ready(path: str | Path) -> bool:
+-    return check_ready_marker(
+-        model_id=_TEA_Q5_MODEL_ID,
+-        model_path=path,
+-        revision=_TEA_Q5_SPEC["revision"],
+-        files=_TEA_Q5_SPEC["required_files"],
+-    )[0]
+-
+-
+-def _validate_tea_q5_config(path: Path) -> None:
+-    try:
+-        config = json.loads((path / "config.json").read_text(encoding="utf-8"))
+-    except (OSError, json.JSONDecodeError) as exc:
+-        raise ModelValidationError(f"TEA Q5 config is missing or invalid: {exc}") from exc
+-
+-    expected_quantization = _TEA_Q5_SPEC["quantization"]
+-    if config.get("model_type") != "qwen3_asr" or config.get("dtype") != expected_quantization["dtype"]:
+-        raise ModelValidationError("TEA Q5 config has the wrong model type or dtype")
+-    for key in ("quantization", "quantization_config"):
+-        if config.get(key) != {
+-            "bits": expected_quantization["bits"],
+-            "group_size": expected_quantization["group_size"],
+-            "mode": expected_quantization["mode"],
+-        }:
+-            raise ModelValidationError(f"TEA Q5 config has unsupported {key}")
+ 
+ 
+ def _breeze_local_revision(kind: str) -> str:
+@@ -236,11 +140,10 @@ def _load_whisper(path: Path) -> bool:
+     return True
+ 
+ 
+-def _load_qwen3(path: Path, strict: bool = False) -> bool:
++def _load_qwen3(path: Path) -> bool:
+     from mlx_audio.stt.utils import load_model
+ 
+-    patch_transformers_mistral_kwarg()
+-    model = load_model(str(path), strict=True) if strict else load_model(str(path))
++    model = load_model(str(path))
+     del model
+     gc.collect()
+     return True
+@@ -320,89 +223,6 @@ def _validate_remote_path(model_id: str, path: Path, spec: dict) -> None:
+     )
+ 
+ 
+-def _prepare_local_tea_q5() -> dict:
+-    """Build the pinned full TEA Q5 artifact from verified BF16 weights."""
+-    spec = _TEA_Q5_SPEC
+-    target = _tea_q5_path().resolve()
+-    revision = spec["revision"]
+-    if _tea_q5_ready(target):
+-        return {
+-            "status": "ready",
+-            "model_id": _TEA_Q5_MODEL_ID,
+-            "path": str(target),
+-            "source": "local-q5",
+-            "revision": revision,
+-            "size": model_cache_size(target),
+-        }
+-
+-    source_spec = _tea_q5_source_spec()
+-    prepared_source = _prepare_remote_model(_TEA_Q5_SPEC["source_model_id"])
+-    source_path = Path(prepared_source["path"]).expanduser().resolve()
+-    if source_path.name != source_spec["revision"]:
+-        raise ModelValidationError(
+-            f"Hugging Face returned TEA revision {source_path.name}; expected {source_spec['revision']}"
+-        )
+-    verify_files(source_path, source_spec["required_files"])
+-
+-    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+-    staging = Path(tempfile.mkdtemp(prefix=f".{target.name}.stage-", dir=target.parent))
+-    try:
+-        quantization = spec["quantization"]
+-        from mlx_audio.convert import convert
+-
+-        patch_transformers_mistral_kwarg()
+-        convert(
+-            hf_path=str(source_path),
+-            mlx_path=str(staging),
+-            quantize=True,
+-            q_group_size=int(quantization["group_size"]),
+-            q_bits=int(quantization["bits"]),
+-            q_mode=str(quantization["mode"]),
+-            dtype=str(quantization["dtype"]),
+-            model_domain="stt",
+-        )
+-        try:
+-            verify_files(staging, spec["required_files"])
+-        except ModelValidationError as exc:
+-            raise ModelValidationError(
+-                "TEA Q5 conversion output differs from the pinned verified artifact; "
+-                "check the mlx-audio version before retrying"
+-            ) from exc
+-        _validate_tea_q5_config(staging)
+-        _load_qwen3(staging, strict=True)
+-
+-        publish_staged_artifact(staging, target)
+-        validate_and_mark(
+-            model_id=_TEA_Q5_MODEL_ID,
+-            model_path=target,
+-            revision=revision,
+-            files=spec["required_files"],
+-            loader=lambda path: _load_qwen3(path, strict=True),
+-            loader_name="mlx_audio.stt.utils.load_model(strict=True)",
+-            provenance={
+-                "type": "local-quantization",
+-                "source": {
+-                    "repo_id": source_spec["repo_id"],
+-                    "revision": source_spec["revision"],
+-                },
+-                "quantization": quantization,
+-            },
+-        )
+-    except Exception:
+-        if staging.exists():
+-            shutil.rmtree(staging, ignore_errors=True)
+-        raise
+-
+-    return {
+-        "status": "ready",
+-        "model_id": _TEA_Q5_MODEL_ID,
+-        "path": str(target),
+-        "source": "local-q5",
+-        "revision": revision,
+-        "size": model_cache_size(target),
+-    }
+-
+-
+ def _prepare_local_breeze_fp16(path: Path) -> dict:
+     kind = "breeze-fp16"
+     revision = _breeze_local_revision(kind)
+@@ -483,8 +303,6 @@ def prepare_model(model_id: str) -> dict:
+     """Download, verify, and load a selected model before recording starts."""
+     if model_id == "macos-speech":
+         return {"status": "ready", "model_id": model_id, "path": "", "source": "native"}
+-    if model_id == _TEA_Q5_MODEL_ID:
+-        return _prepare_local_tea_q5()
+     if model_id == "breeze-asr-25":
+         local_candidates = (
+             (Path(BREEZE_8BIT_MODEL).expanduser(), _prepare_local_breeze_8bit),
+@@ -548,14 +366,6 @@ def _candidate_paths(model_id: str) -> list[tuple[Path, str, dict[str, dict]]]:
+             )
+         )
+         return candidates
+-    if model_id == _TEA_Q5_MODEL_ID:
+-        return [
+-            (
+-                _tea_q5_path(),
+-                _TEA_Q5_SPEC["revision"],
+-                _TEA_Q5_SPEC["required_files"],
+-            )
+-        ]
+     spec = remote_model_spec(model_id)
+     return [
+         (
+@@ -603,39 +413,6 @@ _qwen3_model = None
+ _qwen3_model_path = None
+ 
+ 
+-def _same_directory(left: Path, right: Path) -> bool:
+-    """Compare two model directories, tolerating a symlinked cache."""
+-    if left == right:
+-        return True
+-    try:
+-        return left.resolve() == right.resolve()
+-    except OSError:
+-        return False
+-
+-
+-def _qwen3_transcribe_options(model_path: str) -> dict:
+-    """Return the manifest's own generation options for this model directory.
+-
+-    TEA-ASR degrades with the Whisper-style system prompt: it then splits
+-    English words, returning "m l x" instead of "mlx".  Its model card asks
+-    for language="Chinese", so the options live beside each pinned entry.
+-    """
+-    expanded = Path(model_path).expanduser()
+-    for model_id, spec in _MODEL_MANIFEST.get("local_models", {}).items():
+-        if spec.get("model_type") != "qwen3" or not spec.get("transcribe_options"):
+-            continue
+-        local_path = Path(spec["path"]).expanduser()
+-        if model_path == model_id or _same_directory(expanded, local_path):
+-            return dict(spec["transcribe_options"])
+-    for spec in _MODEL_MANIFEST["models"].values():
+-        if spec.get("model_type") != "qwen3" or not spec.get("transcribe_options"):
+-            continue
+-        cached = cache_snapshot_path(spec["repo_id"], spec["revision"])
+-        if model_path == spec["repo_id"] or _same_directory(expanded, cached):
+-            return dict(spec["transcribe_options"])
+-    return {}
+-
+-
+ def transcribe_qwen3(audio_path: str, model_path: str, language: str | None,
+                      remove_fillers: bool = False) -> str:
+     global _qwen3_model, _qwen3_model_path
+@@ -644,32 +421,24 @@ def transcribe_qwen3(audio_path: str, model_path: str, language: str | None,
+     if _qwen3_model is None or _qwen3_model_path != model_path:
+         sys.stderr.write(f"[TypelessMLX] Loading Qwen3-ASR model: {os.path.basename(model_path)}\n")
+         sys.stderr.flush()
+-        patch_transformers_mistral_kwarg()
+-        _qwen3_model = load_model(model_path, strict=True) if _same_directory(
+-            Path(model_path).expanduser(), _tea_q5_path()
+-        ) else load_model(model_path)
++        _qwen3_model = load_model(model_path)
+         _qwen3_model_path = model_path
+     import tempfile
+     tmp_path = os.path.join(tempfile.gettempdir(), f"typelessmlx_qwen3_{os.getpid()}")
+-    options = _qwen3_transcribe_options(model_path)
+-    if not options:
+-        # Models without their own options keep the original Whisper-style prompt.
+-        options = {
+-            "system_prompt": "請以繁體中文忠實輸出語音辨識原文，保留語氣詞，不改寫或補上標點。"
+-        }
++    system = "請以繁體中文忠實輸出語音辨識原文，保留語氣詞，不改寫或補上標點。"
+     result = generate_transcription(
+         model=_qwen3_model,
+         audio=audio_path,
+         output_path=tmp_path,
+         format="txt",
+-        **options,
++        system_prompt=system,
+     )
+     try:
+         os.remove(tmp_path + ".txt")
+     except OSError:
+         pass
+     text = (result.text if hasattr(result, "text") else str(result)).strip()
+-    return strip_private_use(text)
++    return text
+ 
+ 
+ def transcribe(audio_path: str, model_path: str, language: str | None,
+@@ -721,14 +490,6 @@ def resolve_model(requested: str | None) -> str:
+             return ready_path
+         return requested or FALLBACK_MODEL
+ 
+-    for model_id, spec in _MODEL_MANIFEST.get("local_models", {}).items():
+-        local_path = Path(spec["path"]).expanduser()
+-        requested_path = Path(requested).expanduser()
+-        if requested == model_id or _same_directory(requested_path, local_path):
+-            if local_path.is_dir() and _tea_q5_ready(local_path):
+-                return str(local_path.resolve())
+-            return requested
+-
+     for model_id, spec in _MODEL_MANIFEST["models"].items():
+         cached = cache_snapshot_path(spec["repo_id"], spec["revision"])
+         if requested == spec["repo_id"] or Path(requested).expanduser().resolve() == cached.resolve():
+@@ -743,19 +504,12 @@ def require_ready_model_path(requested: str, model_type: str) -> str:
+     path = resolve_model(requested)
+     expanded = Path(path).expanduser()
+     if model_type == "qwen3":
+-        for model_id, spec in _MODEL_MANIFEST.get("local_models", {}).items():
+-            cached = Path(spec["path"]).expanduser()
+-            requested_matches = requested == model_id or _same_directory(expanded, cached)
+-            if requested_matches and cached.is_dir() and _tea_q5_ready(cached):
+-                return str(cached.resolve())
+-        # Any pinned Qwen3-ASR-family entry may be selected, including TEA-ASR.
+-        for model_id, spec in _MODEL_MANIFEST["models"].items():
+-            if spec.get("model_type") != "qwen3":
+-                continue
+-            cached = cache_snapshot_path(spec["repo_id"], spec["revision"])
+-            candidate = cached if path == spec["repo_id"] else expanded
+-            if candidate.is_dir() and _remote_ready(model_id, candidate):
+-                return str(candidate)
++        model_id = "qwen3-asr-0.6b"
++        spec = remote_model_spec(model_id)
++        cached = cache_snapshot_path(spec["repo_id"], spec["revision"])
++        candidate = cached if path == spec["repo_id"] else expanded
++        if candidate.is_dir() and _remote_ready(model_id, candidate):
++            return str(candidate)
+         raise ModelValidationError("Qwen3-ASR is not ready; prepare the model before transcription")
+ 
+     local_candidates = (
+diff --git a/scripts/benchmark-tea-q5.py b/scripts/benchmark-tea-q5.py
+deleted file mode 100644
+index 4febb30..0000000
+--- a/scripts/benchmark-tea-q5.py
++++ /dev/null
+@@ -1,101 +0,0 @@
+-#!/usr/bin/env python3
+-"""Compare local TEA BF16/Q5 weights without changing application settings."""
+-import argparse
+-import hashlib
+-import importlib.metadata
+-import json
+-from pathlib import Path
+-import platform
+-import statistics
+-import sys
+-import time
+-
+-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+-from model_validation import cache_snapshot_path, remote_model_spec, verify_files
+-from transcribe_server import patch_transformers_mistral_kwarg, strip_private_use
+-
+-
+-def digest(path):
+-    with path.open("rb") as stream:
+-        return hashlib.file_digest(stream, "sha256").hexdigest()
+-
+-
+-def main():
+-    parser = argparse.ArgumentParser(description=__doc__)
+-    parser.add_argument("action", choices=("convert", "benchmark"))
+-    parser.add_argument("model", choices=("tea-asr-11-mini", "tea-asr-11"))
+-    parser.add_argument("--q5-root", type=Path, required=True)
+-    parser.add_argument("--variant", choices=("bf16", "q5"), default="bf16")
+-    parser.add_argument("--audio", type=Path, nargs="+", default=[])
+-    parser.add_argument("--repeats", type=int, default=5)
+-    parser.add_argument("--output", type=Path, required=True)
+-    args = parser.parse_args()
+-    if args.output.exists():
+-        parser.error("Output already exists")
+-    if args.repeats < 1 or (args.action == "benchmark" and not args.audio):
+-        parser.error("Benchmark needs audio and positive repeats")
+-    spec = remote_model_spec(args.model)
+-    source = cache_snapshot_path(spec["repo_id"], spec["revision"])
+-    verify_files(source, spec["required_files"])
+-    destination = args.q5_root / args.model
+-    patch_transformers_mistral_kwarg()
+-    if args.action == "convert":
+-        if destination.exists():
+-            parser.error("Q5 destination already exists")
+-        from mlx_audio.convert import convert
+-        start = time.perf_counter()
+-        convert(str(source), str(destination), quantize=True, q_group_size=64,
+-                q_bits=5, q_mode="affine", model_domain="stt")
+-        record = {"model": args.model, "source_revision": spec["revision"],
+-                  "source_repo": spec["repo_id"], "bits": 5, "group_size": 64,
+-                  "mode": "affine", "conversion_seconds": time.perf_counter() - start,
+-                  "files": {p.name: {"bytes": p.stat().st_size, "sha256": digest(p)}
+-                            for p in destination.iterdir() if p.is_file()}}
+-        (destination / "benchmark-provenance.json").write_text(json.dumps(record, indent=2))
+-    else:
+-        import mlx.core as mx
+-        import soundfile as sf
+-        from mlx_audio.stt.utils import load_model
+-        path = source if args.variant == "bf16" else destination
+-        if args.variant == "q5":
+-            provenance = json.loads((path / "benchmark-provenance.json").read_text())
+-            if provenance["source_revision"] != spec["revision"]:
+-                raise ValueError("Q5 source revision differs")
+-            for name, expected in provenance["files"].items():
+-                if digest(path / name) != expected["sha256"]:
+-                    raise ValueError(f"Q5 digest differs: {name}")
+-        mx.reset_peak_memory()
+-        start = time.perf_counter()
+-        model = load_model(str(path), strict=True)
+-        mx.synchronize()
+-        load_seconds = time.perf_counter() - start
+-        samples = []
+-        for audio in args.audio:
+-            runs = []
+-            # The first run is separate from the measured warm repetitions.
+-            for index in range(args.repeats + 1):
+-                start = time.perf_counter()
+-                result = model.generate(str(audio), language="Chinese")
+-                mx.synchronize()
+-                raw = result.text.strip()
+-                runs.append({"seconds": time.perf_counter() - start,
+-                             "text": strip_private_use(raw), "raw_text": raw})
+-            info = sf.info(str(audio))
+-            samples.append({"audio": str(audio), "sha256": digest(audio),
+-                            "duration_seconds": info.duration, "first_run": runs[0],
+-                            "warm_runs": runs[1:],
+-                            "median_seconds": statistics.median(r["seconds"] for r in runs[1:])})
+-        record = {"model": args.model, "variant": args.variant,
+-                  "source_revision": spec["revision"], "model_path": str(path),
+-                  "weight_bytes": sum(p.stat().st_size for p in path.glob("*.safetensors")),
+-                  "load_seconds": load_seconds, "peak_mlx_gib": mx.get_peak_memory() / 2**30,
+-                  "platform": platform.platform(), "machine": platform.machine(),
+-                  "versions": {p: importlib.metadata.version(p)
+-                               for p in ("mlx", "mlx-audio", "mlx-lm", "transformers")},
+-                  "samples": samples}
+-    args.output.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+-    print(f"Saved {args.output}")
+-
+-
+-if __name__ == "__main__":
+-    main()
+diff --git a/scripts/probe-tea-asr.py b/scripts/probe-tea-asr.py
+deleted file mode 100644
+index 4e9c084..0000000
+--- a/scripts/probe-tea-asr.py
++++ /dev/null
+@@ -1,39 +0,0 @@
+-#!/usr/bin/env python3
+-"""Probe a Qwen3-ASR-family model through mlx_audio: load, transcribe, time it.
+-
+-Usage: python probe-tea-asr.py <model-dir-or-repo> <audio.wav> [...audio.wav]
+-"""
+-import re
+-import sys
+-import time
+-
+-PRIVATE_USE = re.compile("[-]")
+-
+-
+-def main(argv):
+-    if len(argv) < 3:
+-        print(__doc__, file=sys.stderr)
+-        return 2
+-    model_path, audios = argv[1], argv[2:]
+-
+-    import mlx.core as mx
+-    from mlx_audio.stt.utils import load_model
+-
+-    t0 = time.perf_counter()
+-    model = load_model(model_path)
+-    load_s = time.perf_counter() - t0
+-    print(f"[load] {load_s:.2f}s  peak_mem={mx.get_peak_memory()/2**30:.2f}GiB")
+-
+-    for audio in audios:
+-        t0 = time.perf_counter()
+-        result = model.generate(audio)
+-        dur = time.perf_counter() - t0
+-        text = getattr(result, "text", str(result)).strip()
+-        marks = len(PRIVATE_USE.findall(text))
+-        print(f"[run] {dur:.2f}s private_use_chars={marks} text={PRIVATE_USE.sub('', text)!r}")
+-    print(f"[peak] {mx.get_peak_memory()/2**30:.2f}GiB")
+-    return 0
+-
+-
+-if __name__ == "__main__":
+-    sys.exit(main(sys.argv))

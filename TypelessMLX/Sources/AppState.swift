@@ -46,9 +46,6 @@ class AppState: ObservableObject {
         .appendingPathComponent(".local/share/typelessmlx/models/breeze-asr-25-mlx-8bit")
     static let breezeFP16ModelURL: URL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".local/share/typelessmlx/models/breeze-asr-25-mlx")
-    static let teaQ5ModelID = "tea-asr-11-q5"
-    static let teaQ5ModelURL: URL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent(".local/share/typelessmlx/models/tea-asr-11-mlx-q5")
 
     static func isUsableModelDirectory(_ url: URL) -> Bool {
         ModelReadiness.isReady(directoryURL: url, modelID: Self.breezeModelID)
@@ -77,7 +74,8 @@ class AppState: ObservableObject {
     }
 
     // Settings (persisted via AppStorage)
-    @AppStorage("selectedModelID") var selectedModelID: String = "macos-speech" {
+    static let defaultModelID = "macos-speech"
+    @AppStorage("selectedModelID") var selectedModelID: String = AppState.defaultModelID {
         didSet {
             guard oldValue != selectedModelID else { return }
             updatePermissionState()
@@ -135,30 +133,6 @@ class AppState: ObservableObject {
             repoOrPath: "",
             description: "macOS 新語音辨識（26+）／相容模式（不需下載、不需 Python）",
             isLocal: true, modelType: "macos"
-        ),
-        MLXModel(
-            id: "qwen3-asr-0.6b",
-            repoOrPath: "mlx-community/Qwen3-ASR-0.6B-8bit",
-            description: "Qwen3-ASR 0.6B（中文精度最佳，~1GB，推薦）",
-            isLocal: false, modelType: "qwen3"
-        ),
-        MLXModel(
-            id: "tea-asr-11-mini",
-            repoOrPath: "JacobLinCool/TEA-ASR-1.1-mini",
-            description: "TEA-ASR-1.1 mini BF16（台灣中文，約 1.6GB，實測比 Breeze 快）",
-            isLocal: false, modelType: "qwen3"
-        ),
-        MLXModel(
-            id: teaQ5ModelID,
-            repoOrPath: teaQ5ModelURL.path,
-            description: "TEA-ASR-1.1 完整版 Q5（台灣中文，約 1.8GB）",
-            isLocal: true, modelType: "qwen3"
-        ),
-        MLXModel(
-            id: "tea-asr-11",
-            repoOrPath: "JacobLinCool/TEA-ASR-1.1",
-            description: "TEA-ASR-1.1（台灣中文精度最高，約 4.1GB）",
-            isLocal: false, modelType: "qwen3"
         ),
         MLXModel(
             id: breezeModelID,
@@ -225,9 +199,6 @@ class AppState: ObservableObject {
             )
             return Self.breezeRemoteRepo
         }
-        if model.id == Self.teaQ5ModelID {
-            return model.repoOrPath
-        }
         if model.isLocal {
             if FileManager.default.fileExists(atPath: model.repoOrPath) {
                 return model.repoOrPath
@@ -247,6 +218,18 @@ class AppState: ObservableObject {
                 "Unsupported persisted hotkey key code \(persistedHotkeyKeyCode); falling back to Right Option"
             )
             hotkeyKeyCode = HotkeyDefinition.defaultDefinition.keyCode
+        }
+        // A persisted selection may name a model that no longer exists (for
+        // example a removed TEA/Qwen3 option). `selectedModel` already falls
+        // back to the first entry, but leaving the stale ID in AppStorage made
+        // the settings list show nothing selected. Rewrite it once instead.
+        let persistedModelID = selectedModelID
+        if !Self.availableModels.contains(where: { $0.id == persistedModelID }) {
+            logWarn(
+                "AppState",
+                "Persisted model \(persistedModelID) is no longer available; falling back to \(Self.defaultModelID)"
+            )
+            selectedModelID = Self.defaultModelID
         }
         inputGainDB = AudioGainProcessor.normalizedGain(inputGainDB)
         loadHistory()

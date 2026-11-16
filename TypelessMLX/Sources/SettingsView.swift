@@ -323,10 +323,10 @@ struct ModelRow: View {
 
             // Right: action buttons + selected checkmark
             HStack(spacing: 6) {
-                if model.modelType == "macos" {
+                if model.id == "macos-speech" {
                     // No download needed — built into macOS
                     EmptyView()
-                } else {
+                } else if !model.isLocal {
                     if isDownloading {
                         HStack(spacing: 4) {
                             ProgressView().scaleEffect(0.7).frame(width: 14, height: 14)
@@ -362,7 +362,7 @@ struct ModelRow: View {
 
     @ViewBuilder
     private var cacheStatusBadge: some View {
-        if model.modelType == "macos" {
+        if model.isLocal {
             // macOS built-in — always ready, no badge needed
             EmptyView()
         } else if isDownloading {

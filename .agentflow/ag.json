@@ -1,0 +1,64 @@
+{
+  "schema-version": 13,
+  "switches": {
+    "ag-dir": ".agentflow",
+    "auto-commit": "on",
+    "auto-push": "off",
+    "gate-design": "off",
+    "gate-tracker": "off",
+    "inline-reply": "off",
+    "notebook-name": "devlog.md",
+    "omit-asker": "off",
+    "omit-run": "off",
+    "omit-wip": "off",
+    "saving-mode": "off",
+    "use-lang": "zh-tw"
+  },
+  "pipeline-roles": {
+    "requirements": "better",
+    "codewalk": "better",
+    "explore": "better",
+    "spike": "better",
+    "spec": "better",
+    "implementation": "basic",
+    "security-scan": "best",
+    "acceptance": "better",
+    "learn": "basic",
+    "threeways": "better",
+    "product-docs": "better"
+  },
+  "external-workers": [
+    {
+      "id": "codex-default",
+      "command": [
+        "codex",
+        "exec"
+      ],
+      "priority": 3,
+      "model-family": "openai"
+    },
+    {
+      "id": "claude-default",
+      "command": [
+        "claude",
+        "-p"
+      ],
+      "priority": 3,
+      "model-family": "claude"
+    }
+  ],
+  "model-family": {
+    "openai": {
+      "best": "gpt-6-astra/medium",
+      "better": "gpt-6-astra/low",
+      "basic": "gpt-6.1-sol/low",
+      "cheap": "gpt-6-luna/high"
+    },
+    "claude": {
+      "best": "claude-opus-5-5/xhigh",
+      "better": "claude-opus-5-5/high",
+      "basic": "claude-sonnet-5-5/high",
+      "cheap": "haiku/high"
+    }
+  }
+}

@@ -8,56 +8,6 @@
     "content_sha256": "Computed from the exact pinned file bytes; the Hub-reported Git blob SHA-1 remains the trust anchor."
   },
   "models": {
-    "qwen3-asr-0.6b": {
-      "model_type": "qwen3",
-      "repo_id": "mlx-community/Qwen3-ASR-0.6B-8bit",
-      "revision": "89e96d92ba34aca20b3e29fb10cc284097d1219f",
-      "required_files": {
-        "chat_template.json": {"size": 1161, "algorithm": "git-sha1", "digest": "c44736493efd71ec96218cc626904698cdb13235"},
-        "config.json": {"size": 7187, "algorithm": "git-sha1", "digest": "845f0d3848c5240a7eee9e1676cbe241c1b92585"},
-        "generation_config.json": {"size": 142, "algorithm": "git-sha1", "digest": "7382a4d347c0a865b76bb1b8277f66a5ac312854"},
-        "merges.txt": {"size": 1671853, "algorithm": "git-sha1", "digest": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"},
-        "model.safetensors": {"size": 1006229426, "algorithm": "sha256", "digest": "b5bfe4abc1b4c6e58b633096682ec2b6297298add1527119936107d211adf0e8"},
-        "model.safetensors.index.json": {"size": 71815, "algorithm": "git-sha1", "digest": "19ddb6277777ec48662d9942f1191d8795308bfd"},
-        "preprocessor_config.json": {"size": 330, "algorithm": "git-sha1", "digest": "8f7f07346466d5d494ec0d4969d1c3d0190eed72"},
-        "tokenizer_config.json": {"size": 12487, "algorithm": "git-sha1", "digest": "b93109843922a40c6654c5449d3bf95372267c66"},
-        "vocab.json": {"size": 2776833, "algorithm": "git-sha1", "digest": "4783fe10ac3adce15ac8f358ef5462739852c569"}
-      }
-    },
-    "tea-asr-11": {
-      "model_type": "qwen3",
-      "repo_id": "JacobLinCool/TEA-ASR-1.1",
-      "transcribe_options": {"language": "Chinese"},
-      "revision": "bda08df76d4fd6b487b4a1dd7f0bddf8541696f8",
-      "required_files": {
-        "added_tokens.json": {"size": 1566, "algorithm": "git-sha1", "digest": "0392e6cfed1ceb0679ecad2450fbacc40dfca138"},
-        "chat_template.jinja": {"size": 1099, "algorithm": "git-sha1", "digest": "5a49c7491040017bb9018327dc1fcc2d8a993798"},
-        "config.json": {"size": 5820, "algorithm": "git-sha1", "digest": "cc2e204350cdf772716b3203cfdb20e1b7bf8e36"},
-        "generation_config.json": {"size": 200, "algorithm": "git-sha1", "digest": "9547c80451d7b1ec8f64a453a8f8de1e30a036c4"},
-        "model.safetensors": {"size": 4076191640, "algorithm": "sha256", "digest": "1e9db0943be34be1e6d13b9a895dfccfe941de045bba1b502d8449431ee79ea2"},
-        "preprocessor_config.json": {"size": 357, "algorithm": "git-sha1", "digest": "75e4c8b236a4eb03aff21b82e719030f3b0f8721"},
-        "special_tokens_map.json": {"size": 1008, "algorithm": "git-sha1", "digest": "fca9909b535ff91b68474e5ee7258e1574e60d1e"},
-        "tokenizer.json": {"size": 5695379, "algorithm": "git-sha1", "digest": "c5a02235e85e075a3cd82092a89047782c2cc2f8"},
-        "tokenizer_config.json": {"size": 12517, "algorithm": "git-sha1", "digest": "8a1c2ab6e5e14db2c87839d654915c0d77d41fdb"}
-      }
-    },
-    "tea-asr-11-mini": {
-      "model_type": "qwen3",
-      "repo_id": "JacobLinCool/TEA-ASR-1.1-mini",
-      "transcribe_options": {"language": "Chinese"},
-      "revision": "98c58048572b44839dfcfa60de3ad7e365a5b232",
-      "required_files": {
-        "added_tokens.json": {"size": 1566, "algorithm": "git-sha1", "digest": "0392e6cfed1ceb0679ecad2450fbacc40dfca138"},
-        "chat_template.jinja": {"size": 1099, "algorithm": "git-sha1", "digest": "5a49c7491040017bb9018327dc1fcc2d8a993798"},
-        "config.json": {"size": 5819, "algorithm": "git-sha1", "digest": "1ed26db784ee155d338a447cfd1b2280c50a01ba"},
-        "generation_config.json": {"size": 200, "algorithm": "git-sha1", "digest": "9547c80451d7b1ec8f64a453a8f8de1e30a036c4"},
-        "model.safetensors": {"size": 1564926456, "algorithm": "sha256", "digest": "e47068bb2cab8117f7432f7dad1341f8a4c2d592fcb5b9fb88309c6f36abe7e7"},
-        "preprocessor_config.json": {"size": 357, "algorithm": "git-sha1", "digest": "75e4c8b236a4eb03aff21b82e719030f3b0f8721"},
-        "special_tokens_map.json": {"size": 1008, "algorithm": "git-sha1", "digest": "fca9909b535ff91b68474e5ee7258e1574e60d1e"},
-        "tokenizer.json": {"size": 5695379, "algorithm": "git-sha1", "digest": "79aa623bf5dd496272fcbc2903fe929c9f1ae954"},
-        "tokenizer_config.json": {"size": 12517, "algorithm": "git-sha1", "digest": "8a1c2ab6e5e14db2c87839d654915c0d77d41fdb"}
-      }
-    },
     "breeze-asr-25": {
       "model_type": "whisper",
       "repo_id": "schsu/breeze-asr-25-mlx",
@@ -98,28 +48,6 @@
       "required_files": {
         "config.json": {"size": 266, "algorithm": "git-sha1", "digest": "df4c65c442a30e50034ee63422b31bde60c3d407"},
         "weights.npz": {"size": 481307592, "algorithm": "sha256", "digest": "55b6674c9b339702d486e2b1573839a66f8ec8f821ed2886993ef717a86b09f5"}
-      }
-    }
-  },
-  "local_models": {
-    "tea-asr-11-q5": {
-      "model_type": "qwen3",
-      "path": "~/.local/share/typelessmlx/models/tea-asr-11-mlx-q5",
-      "source_model_id": "tea-asr-11",
-      "source_repo_id": "JacobLinCool/TEA-ASR-1.1",
-      "source_revision": "bda08df76d4fd6b487b4a1dd7f0bddf8541696f8",
-      "revision": "local:tea-asr-11-q5:bda08df76d4fd6b487b4a1dd7f0bddf8541696f8:q5-g64-affine",
-      "quantization": {"bits": 5, "group_size": 64, "mode": "affine", "dtype": "bfloat16"},
-      "transcribe_options": {"language": "Chinese"},
-      "required_files": {
-        "added_tokens.json": {"size": 1566, "algorithm": "sha256", "digest": "de40784677cbd1843cabe5fbee078c7e042cd0b62155f0810af5a13842e5722a"},
-        "config.json": {"size": 7260, "algorithm": "sha256", "digest": "7e148db9ece47b8feda3d72bd8d511091ef837044320db4739eee891f1fe441b"},
-        "generation_config.json": {"size": 200, "algorithm": "sha256", "digest": "c82553802c5a4871569fcc8f155b529a7188a2abc71e2616b029fb4494fa26ff"},
-        "model.safetensors": {"size": 1818138127, "algorithm": "sha256", "digest": "4c06a166793c1fe7912ad7b113de1ffc47f883954a855765d48455d973adc36a"},
-        "preprocessor_config.json": {"size": 357, "algorithm": "sha256", "digest": "0443a40d411d3caad769e7b59971fa6eae75926ed4b7e337e60da909eb38c1f7"},
-        "special_tokens_map.json": {"size": 1008, "algorithm": "sha256", "digest": "7b376c510ccf9d88bb9bbee41dfc5052122e16e0dec1124a8d8983c59259a9f3"},
-        "tokenizer.json": {"size": 5695379, "algorithm": "sha256", "digest": "cd76abfab7f2edf5346061f556310d8c06e28e067c99c176fbc2ba304a14b1df"},
-        "tokenizer_config.json": {"size": 12517, "algorithm": "sha256", "digest": "7f335cbd3b6f1036808e23613c1c1919f8d5570c11cb55420e5094e036f45669"}
       }
     }
   },

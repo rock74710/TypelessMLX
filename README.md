@@ -16,7 +16,6 @@
 - 🔌 **本機優先**：macOS 26+ 新 Speech API 與 MLX 模型在本機推理；舊系統相容模式由 Apple Speech 服務決定是否需要連線
 - 🎛️ **多模型支援**：
   - Breeze-ASR-25 8-bit（台灣中英高精度；FP16 相容 fallback）
-  - Qwen3-ASR-0.6B（中文精度最佳，推薦）
   - Whisper Large v3 / Medium / Small（多語言）
   - macOS 原生語音辨識（無需 Python；26+ 新 API／相容模式自動路由）
 - 🗑️ **語助詞過濾**（選用）：自動移除「呃」「嗯」等猶豫音
@@ -39,7 +38,6 @@
 | 模型 | 大小 | 說明 |
 |------|------|------|
 | macOS 原生語音辨識 | 0 MB | 快速模式；26+ 優先新 API，不支援時自動使用相容模式 |
-| Qwen3-ASR-0.6B | ~1 GB | 直接從 HuggingFace 下載，中文精度最佳 |
 | Breeze-ASR-25 8-bit | ~1.5 GB | 優先使用本機量化 artifact；缺少時沿用舊 FP16 或既有 HF repo |
 | Whisper Large v3 | ~3.1 GB | 多語言最高精度 |
 | Whisper Medium | ~1.5 GB | 多語言中等 |
@@ -59,7 +57,7 @@
 
 快速模式使用 macOS 原生語音辨識，**一般情況無需下載模型即可立即使用**。在 macOS 26 以上，系統會在能力、請求語系與 Speech asset 都符合時優先使用新的 `SpeechAnalyzer`／`SpeechTranscriber`；若版本、精確 locale（例如 `zh-TW`）、asset 或推論不支援，會在 runtime 自動回退相容模式，仍可完成聽寫。
 
-如需台灣中英高精度，可在設定中切換至 Qwen3-ASR 或 Breeze-ASR-25。Breeze 會依序使用
+如需台灣中英高精度，可在設定中切換至 Breeze-ASR-25。Breeze 會依序使用
 `~/.local/share/typelessmlx/models/breeze-asr-25-mlx-8bit`、既有的
 `~/.local/share/typelessmlx/models/breeze-asr-25-mlx`，最後才使用既有
 `schsu/breeze-asr-25-mlx` HF repo；因此既有 FP16 使用者不需要重新下載。
@@ -125,7 +123,7 @@ export SIGN_IDENTITY="Apple Development: Your Name (TEAMID)"
         └─ AudioRecorder (AVAudioEngine, WAV)
             ├─ macOS 26+：SpeechAnalyzer + SpeechTranscriber（精確 locale／asset 可用時）
             ├─ macOS 13–25 或不支援時：SFSpeechRecognizer 相容模式
-            └─ Breeze / Qwen / Whisper：WhisperBridge → transcribe_server.py
+            └─ Breeze / Whisper：WhisperBridge → transcribe_server.py
                 └─ mlx_whisper / mlx_audio（本機推理）
                 └─ TextRefiner (Apple Intelligence, 選用)
             └─ TextPaster (NSPasteboard + CGEvent Cmd+V)
@@ -197,9 +195,9 @@ A: 這是 macOS 26 啟用 Apple Intelligence 時的系統提示，**可以拒絕
 **Q: 文字貼入後多了空格？**  
 A: 在英文輸入法下剪貼簿可能自動加空格，可切換至中文輸入法後再試。
 
-**Q: Breeze-ASR-25 或 Qwen3-ASR 下載失敗？**  
+**Q: Breeze-ASR-25 下載失敗？**  
 A: Breeze 會先使用本機 8-bit 或既有 FP16 artifact；若兩者都不存在，才需要連線使用公開的
-`schsu/breeze-asr-25-mlx` repo。Qwen3 則可確認網路連線後重試；必要時可手動執行：
+`schsu/breeze-asr-25-mlx` repo。確認網路連線後重試；必要時可手動執行：
 `hf download schsu/breeze-asr-25-mlx`。
 
 **Q: 下載後出現「無法驗證開發者」或「可能有害」警告？**
@@ -230,4 +228,4 @@ A: 如果 app 是 ad-hoc signed，macOS 會用每次 build 不同的 code hash �
 
 - [MediaTek Research](https://huggingface.co/MediaTek-Research) — Breeze-ASR-25 模型
 - [ml-explore/mlx-examples](https://github.com/ml-explore/mlx-examples) — MLX Whisper
-- [lucasnewman/mlx-audio](https://github.com/lucasnewman/mlx-audio) — Qwen3-ASR 支援
+- [lucasnewman/mlx-audio](https://github.com/lucasnewman/mlx-audio) — MLX 音訊推理
