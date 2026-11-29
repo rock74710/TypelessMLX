@@ -1,0 +1,171 @@
+diff --git a/models/whisper/export.py b/models/whisper/export.py
+index 8423daa..c785d13 100644
+--- a/models/whisper/export.py
++++ b/models/whisper/export.py
+@@ -28,11 +28,15 @@ from coreai.runtime import AIModelAssetMetadata
+ from coreai_torch import TorchConverter, get_decomp_table
+ 
+ 
++BREEZE_REVISION = "cffe7ccb404d025296a00758d0a33468bec3a9d0"
++
++
+ class WhisperModule(torch.nn.Module):
+     def __init__(self, model_name: str, dtype: torch.dtype):
+         super().__init__()
+         self._model = transformers.AutoModelForSpeechSeq2Seq.from_pretrained(
+             model_name,
++            revision=BREEZE_REVISION,
+             torch_dtype=dtype,
+             use_safetensors=True,
+         )
+@@ -45,7 +49,7 @@ class WhisperModule(torch.nn.Module):
+ 
+ 
+ def reference_inputs(model_name: str, dtype: torch.dtype) -> dict[str, torch.Tensor]:
+-    processor = transformers.AutoProcessor.from_pretrained(model_name)
++    processor = transformers.AutoProcessor.from_pretrained(model_name, revision=BREEZE_REVISION)
+     # 5 seconds of 16kHz mono audio; the feature extractor pads/trims to 30s.
+     dummy_audio = np.random.randn(16000 * 5).astype(np.float32)
+     feature = processor.feature_extractor(dummy_audio, sampling_rate=16000)
+@@ -85,11 +89,11 @@ def _save_asset(coreai_program, model_path: Path, overwrite: bool) -> None:
+ 
+ 
+ def _build_aimodel_metadata() -> AIModelAssetMetadata:
+-    # Source: https://huggingface.co/openai/whisper-large-v3
++    # Source: https://huggingface.co/MediaTek-Research/Breeze-ASR-25
+     metadata = AIModelAssetMetadata()
+-    metadata.author = "A. Radford et al."
++    metadata.author = "MediaTek Research"
+     metadata.license = "Apache-2.0"
+-    metadata.model_description = "Whisper is an automatic speech recognition (ASR) encoder-decoder model from OpenAI, trained on a large multilingual and multitask supervised dataset. Source: https://huggingface.co/openai/whisper-large-v3"
++    metadata.model_description = "Breeze-ASR-25 by MediaTek Research, based on Whisper large-v2."
+     metadata.creation_date = int(time.time())
+     return metadata
+ 
+@@ -109,7 +113,7 @@ def create_whisper(
+     example_inputs = reference_inputs(model_name, dtype)
+ 
+     example_inputs["decoder_input_ids"] = torch.tensor(
+-        [[50258, 50259, 50360, 50364]], dtype=torch.int32
++        [[50258, 50260, 50359, 50363]], dtype=torch.int32
+     )
+     dynamic_shapes = {
+         "input_features": {},
+@@ -144,8 +148,8 @@ def main():
+     )
+     parser.add_argument(
+         "--model",
+-        choices=["openai/whisper-large-v3-turbo", "openai/whisper-large-v3"],
+-        default="openai/whisper-large-v3-turbo",
++        choices=["MediaTek-Research/Breeze-ASR-25"],
++        default="MediaTek-Research/Breeze-ASR-25",
+         help="Model variant to convert.",
+     )
+     parser.add_argument(
+diff --git a/swift/Sources/Tools/speech-recognizer/SpeechRecognizerMain.swift b/swift/Sources/Tools/speech-recognizer/SpeechRecognizerMain.swift
+index a6043d0..0fc187b 100644
+--- a/swift/Sources/Tools/speech-recognizer/SpeechRecognizerMain.swift
++++ b/swift/Sources/Tools/speech-recognizer/SpeechRecognizerMain.swift
+@@ -322,20 +322,27 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
+ 
+     let vocabSize = logitsDesc.shape.last!
+     let isStaticIds = !idsNDDesc.shape.contains(where: { $0 < 0 })
+-    if isStaticIds {
+-        print("  ⚠️  decoder_input_ids has static shape — no past context per step")
++    guard melNDDesc.shape == [1, 80, 3000], !isStaticIds else {
++        throw RuntimeError("Expected Breeze features and a dynamic decoder")
+     }
+-
++    let melConfig = MelConfig(
++        sampleRate: 16_000, nFFT: 400, winLength: 400, hopLength: 160,
++        nMelBins: 80, nFrames: 3_000, preemphasis: nil,
++        normalization: .whisperLogClip, layout: .channelMajor,
++        padMode: .reflect, melScale: .slaney, windowPeriodicity: .periodic)
+     var melArray: NDArray
+     if let path = audioPath {
+         let pcm = try MelSpectrogram.loadAndResample(
+             URL(fileURLWithPath: path), targetSampleRate: 16_000)
+-        let floats = MelSpectrogram.fromPCM(pcm)
+-        melArray = NDArray(descriptor: melNDDesc.resolvingDynamicDimensions([1, 128, 3000]))
++        guard !pcm.isEmpty, pcm.count <= 480_000 else {
++            throw RuntimeError("Use a nonempty audio file of at most 30 seconds")
++        }
++        let floats = MelSpectrogram.fromPCM(pcm, config: melConfig)
++        melArray = NDArray(descriptor: melNDDesc.resolvingDynamicDimensions([1, 80, 3000]))
+         fillFloatNDArray(&melArray, with: floats)
+     } else {
+-        melArray = NDArray(descriptor: melNDDesc.resolvingDynamicDimensions([1, 128, 3000]))
+-        fillFloatNDArray(&melArray, with: [Float](repeating: 0, count: 128 * 3000))
++        melArray = NDArray(descriptor: melNDDesc.resolvingDynamicDimensions([1, 80, 3000]))
++        fillFloatNDArray(&melArray, with: [Float](repeating: 0, count: 80 * 3000))
+     }
+ 
+     // Warmup
+@@ -350,15 +357,17 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
+             states: InferenceFunction.MutableViews(), outputViews: consume out)
+     }
+ 
+-    let config = GenerationConfig.whisper
+-    var tokens: [Int32] = config.forcedPrefix
++    let prefix: [Int32] = [50258, 50260, 50359, 50363]
++    let endToken: Int32 = 50257
++    let maxDecodeSteps = 50
++    var tokens = prefix
+     var stepTimesMs: [Double] = []
+ 
+     if warmup {
+         print("Warming up…")
+-        var warmupTokens: [Int32] = config.forcedPrefix
+-        while warmupTokens.count - config.forcedPrefix.count < config.maxDecodeSteps {
+-            let inputTokens: [Int32] = isStaticIds ? [warmupTokens.last!] : warmupTokens
++        var warmupTokens: [Int32] = prefix
++        while warmupTokens.count - prefix.count < maxDecodeSteps {
++            let inputTokens: [Int32] = warmupTokens
+             let seqLen = inputTokens.count
+             var ids = NDArray(descriptor: idsNDDesc.resolvingDynamicDimensions([1, seqLen]))
+             fillNDArray(&ids, as: Int32.self, with: inputTokens)
+@@ -371,14 +380,14 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
+             let base = (seqLen - 1) * vocabSize
+             let next = Int32(argmaxFloat(la, in: base..<(base + vocabSize)))
+             warmupTokens.append(next)
+-            if next == config.eotToken { break }
++            if next == endToken { break }
+         }
+     }
+ 
+     print("\n── Decode ─────────────────────────────────────────────────────────────")
+ 
+-    while stepTimesMs.count < config.maxDecodeSteps {
+-        let inputTokens: [Int32] = isStaticIds ? [tokens.last!] : tokens
++    while stepTimesMs.count < maxDecodeSteps {
++        let inputTokens: [Int32] = tokens
+         let seqLen = inputTokens.count
+         var ids = NDArray(descriptor: idsNDDesc.resolvingDynamicDimensions([1, seqLen]))
+         fillNDArray(&ids, as: Int32.self, with: inputTokens)
+@@ -394,7 +403,7 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
+         let base = (seqLen - 1) * vocabSize
+         let next = Int32(argmaxFloat(la, in: base..<(base + vocabSize)))
+         tokens.append(next)
+-        if next == config.eotToken { break }
++        if next == endToken { break }
+     }
+ 
+     let avgMs = stepTimesMs.reduce(0, +) / Double(stepTimesMs.count)
+@@ -405,13 +414,14 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
+ 
+     print("\n── Transcription ──────────────────────────────────────────────────────")
+     #if os(macOS)
+-    if let snapshot = huggingFaceCacheSnapshot(forModelName: "openai/whisper-large-v3-turbo"),
++    if let snapshot = huggingFaceCacheSnapshot(forModelName: "MediaTek-Research/Breeze-ASR-25")?
++        .deletingLastPathComponent().appending(path: "cffe7ccb404d025296a00758d0a33468bec3a9d0"),
+         let tok = try? await AutoTokenizer.from(modelFolder: snapshot)
+     {
+-        let ids = tokens.filter { $0 < config.eotToken }.map { Int($0) }
++        let ids = tokens.filter { $0 < endToken }.map { Int($0) }
+         print("  \(tok.decode(tokens: ids).trimmingCharacters(in: .whitespaces))")
+     } else {
+-        print("  token ids: \(tokens)")
++        throw RuntimeError("Breeze tokenizer missing from the Hugging Face cache")
+     }
+     #else
+     // iOS has no user HF cache to load the Whisper tokenizer from.

@@ -8,11 +8,11 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-011 等待下一個請求。A-010 的評估 HTML 與 devlog 已完成。這兩個檔案已暫存，Git 缺少作者身分，提交待處理。A-008 的 LINE 貼上修正仍待擁有者實機確認，見 .agentflow/devlog.archive.md 的 A-008 回覆。
+目前工作: A-011 的獨立 Core AI 原型補丁已保存。下載逾時，完整 Breeze 匯出與辨識待驗證。A-008 的 LINE 貼上修正仍待擁有者實機確認，見封存紀錄。
 
-已驗證: A-010 的 Core AI 探針以 macOS 13 為部署目標，在 macOS 27.3 編譯並執行。Breeze 尚未轉檔。
+已驗證: Swift 以中文音檔產生 Breeze 所需的 80 × 3,000 個特徵值。TypelessMLX 升級測試通過。
 
-下一步: 等待下一個請求。
+下一步: 依 A-011 原型報告重試下載，完成 .aimodel 匯出、SwiftPM 建置及中文辨識。
 
 封存紀錄: .agentflow/devlog.archive.md（A-001 至 A-008）。
 ---
@@ -119,5 +119,36 @@
 ---
 
 # → 詢問 / A-011 (schsu)
+
++ godev 試做看看
+
++ 作者是schsu rock74710@gmail.com ，試做core ai架構
+
+## [RUN-001] 事件 — 2026-11-29 22:54:02 +0800 (A-011)
+
+- 本機 Git 作者已設定。上一輪評估與紀錄已提交為 `86df93e`。
+- 已備妥獨立 Breeze 匯出與 Swift 辨識補丁。PyTorch、Breeze 權重及 SwiftPM 相依套件下載中斷，無法完成推論。
+
+# → 回覆 / A-011
+
+* _2026-11-29 22:54:02 +0800_
+
+1. 「godev 試做看看」
+
+   本輪依後續指示試做 Core AI。
+
+2. 「作者是schsu [電子郵件略] ，試做core ai架構」
+
+   [Core AI 原型與重現步驟](../docs/explain/2026-11-29-core-ai-prototype.html)。原型採獨立 CLI。Swift 已讀取中文音檔並產生 Breeze 所需形狀的特徵值。
+
+   審查判定為中風險。完整模型匯出、SwiftPM 建置和實際辨識尚未驗證。特徵形狀正確，與 Hugging Face 的數值一致性仍待比對。
+
+## 問題（成批 — 每題附建議預設值）
+
+- 無。
+
+---
+
+# → 詢問 / A-012 (schsu)
 
 +

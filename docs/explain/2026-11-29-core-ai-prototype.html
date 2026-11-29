@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breeze-ASR-25 Core AI 原型</title>
+<style>
+:root { color-scheme: light dark; font: 17px/1.65 system-ui, sans-serif; }
+body { max-width: 46rem; margin: 3rem auto; padding: 0 1rem; }
+h1, h2 { line-height: 1.25; }
+blockquote { margin-inline: 0; padding-inline-start: 1rem; border-inline-start: .2rem solid; }
+pre { overflow: auto; padding: 1rem; border: 1px solid GrayText; font-size: .8rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>Breeze-ASR-25 Core AI 原型</h1>
+<blockquote>作者是schsu [電子郵件略] ，試做core ai架構</blockquote>
+<p>原型分兩步。Python 將 Breeze 權重匯出成 <code>.aimodel</code>。Swift 讀取音檔，產生模型輸入，再由 Core AI 執行辨識。</p>
+<p><strong>Swift 已完成音訊前處理。完整辨識仍待驗證。</strong> 原型以獨立命令列執行。TypelessMLX 的錄音、辨識及貼上流程繼續使用現有後端。</p>
+<h2>在 macOS 27.3 驗證的項目</h2>
+<ul>
+<li>用系統語音合成產生約 4.5 秒的中文音檔。Swift 以 16 kHz 讀出 72,028 個取樣。</li>
+<li>Apple 預設產生 128 × 3,000 個特徵值。Breeze 設定產生 80 × 3,000 個有限值，且數值有變化。</li>
+<li>補丁中的 Python 和 Swift 原始碼通過語法檢查。TypelessMLX 的升級測試通過。</li>
+</ul>
+<h2>仍待驗證的項目</h2>
+<p>PyTorch 套件與約 3.09 GB 的 Breeze 權重下載逾時。SwiftPM 相依套件多次中斷，已停止本次建置。本次未產生 <code>.aimodel</code>，亦未測得 Core AI 的辨識結果或速度。</p>
+<h2>重現原型</h2>
+<p>使用 Apple Silicon、macOS 27、Xcode 27 和 <code>uv</code>。在 TypelessMLX 專案根目錄執行以下命令。Git 會將 Apple 範例下載到新的暫存目錄。</p>
+<pre><code>patch="$PWD/scripts/coreai/breeze.patch"
+prototype="$(mktemp -d)"
+git clone --depth 1 --branch 1.0.0 \
+  https://github.com/apple/coreai-models.git "$prototype"
+git -C "$prototype" apply "$patch"
+cd "$prototype"
+uv run --python 3.12 models/whisper/export.py --dtype float16
+say -v Meijia -o mandarin.aiff '今天台北的天氣很好，我們一起去公園散步。'
+swift run -c release speech-recognizer \
+  --model exports/Breeze-ASR-25_float16.aimodel \
+  --audio-path mandarin.aiff</code></pre>
+<p>原型接受最多 30 秒的音檔，固定使用中文轉錄，最多解碼 50 個新 token。達到上限時，較長的句子可能截斷。Swift 從 Hugging Face 預設快取載入轉檔時下載的 Breeze tokenizer。</p>
+<p>若輸出含「台北」和「公園散步」，再用相同音檔比較 MLX Breeze。正式接入 App 前，仍需驗證真實口語、長錄音、取消和失敗處理。</p>
+<p><a href="https://github.com/apple/coreai-models/tree/1.0.0/models/whisper">Apple Whisper 匯出範例</a> · <a href="https://huggingface.co/MediaTek-Research/Breeze-ASR-25/tree/cffe7ccb404d025296a00758d0a33468bec3a9d0">Breeze 模型與語系設定</a></p>
+</main>
+</body>
+</html>
