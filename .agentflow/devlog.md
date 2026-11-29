@@ -8,11 +8,11 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-010 等待下一個請求。A-009 已完成並通過獨立審查，證據見 .agentflow/artifacts/A-009-rollback-tea-qwen/evidence.md。未完成線程：A-008 的 LINE 貼上修正仍待擁有者實機確認，見 .agentflow/devlog.archive.md 的 A-008 回覆。
+目前工作: A-011 等待下一個請求。A-010 的評估 HTML 與 devlog 已完成。這兩個檔案已暫存，Git 缺少作者身分，提交待處理。A-008 的 LINE 貼上修正仍待擁有者實機確認，見 .agentflow/devlog.archive.md 的 A-008 回覆。
 
-已驗證: TEA-ASR-1.1 三個選項與 Qwen3-ASR-0.6B 已從 App、manifest 與說明文件移除；2.4G TEA 權重已刪；scripts/test-upgrade.sh 全綠；build-app.sh --install 已安裝。
+已驗證: A-010 的 Core AI 探針以 macOS 13 為部署目標，在 macOS 27.3 編譯並執行。Breeze 尚未轉檔。
 
-下一步: 等擁有者在設定視窗確認模型清單，並回報 LINE 貼上是否已正常。
+下一步: 等待下一個請求。
 
 封存紀錄: .agentflow/devlog.archive.md（A-001 至 A-008）。
 ---
@@ -101,5 +101,23 @@
 ---
 
 # → 詢問 / A-010 (schsu)
+
++ godev 評估看看能不能升級到coreai 架構
+
+# → 回覆 / A-010
+
+* _2026-11-29 22:31:53 +0800_
+
+1. 「godev 評估看看能不能升級到coreai 架構」
+
+   [Core AI 升級評估](../docs/explain/2026-11-29-core-ai-feasibility.html)。可加入 macOS 27 的可選後端。本機已驗證弱連結，Breeze 轉檔與辨識品質仍待實測。
+
+## 問題（成批 — 每題附建議預設值）
+
+- 無。
+
+---
+
+# → 詢問 / A-011 (schsu)
 
 +
