@@ -25,14 +25,18 @@ App 的建置與聽寫不需要 Python。Breeze-ASR-25 Core AI 的模型匯出�
 
 開啟「偏好設定 → 模型」。選擇 **Breeze-ASR-25 Core AI**。按「下載模型」。App 會從 Hugging Face 下載約 2.9 GiB 的模型和 tokenizer，驗證後自動安裝。看到「模型已就緒」後即可使用。
 
-App 會優先使用本機的拆分模型。兩個模型都備齊時，每段音訊只需跑一次編碼器。一般下載流程提供單體模型。
+App 優先使用本機的鍵值快取模型，其次是原有拆分模型。一般下載流程提供單體模型。
 
-如需自行產生拆分模型，請在已套用 `scripts/coreai/breeze.patch` 的 Core AI helper 原始碼目錄執行下列命令。匯出使用約 3 GiB 的額外磁碟空間。請先透過 App 下載 tokenizer。
+如需自行產生鍵值快取模型，請先透過 App 下載 tokenizer。在已套用 `scripts/coreai/breeze.patch` 的 Core AI helper 原始碼目錄執行下列命令。匯出的資產約佔 3 GiB。首次使用需要額外空間來準備模型。
 
 ```sh
-uv run --python 3.12 --with torch==2.9.0 models/whisper/export.py --split-breeze \
+uv run --python 3.12 --with torch==2.9.0 models/whisper/export.py --split-breeze --kv-cache \
   --output-dir "$HOME/.local/share/typelessmlx/coreai-prototype"
 ```
+
+若要試用 GPU 快速模式，在同一命令加上 `--short-window`。App 會將這組模型保持在記憶體內。準備完成後，錄音在 15 秒內會使用 GPU 快速模式。其他錄音會使用 30 秒視窗。請保留一組 30 秒模型供備援。
+
+快速模式的資產另佔約 3 GiB。縮短視窗可能改變部分錄音的轉寫文字。若要停用，將 `Breeze-ASR-25_split_kv_15s_float16` 移出模型目錄，再重啟 App。
 
 已有模型和 tokenizer 的使用者可直接使用原有檔案。舊版模型選擇若已移除，App 會在啟動時改用 macOS 原生語音辨識。[模型下載頁](https://huggingface.co/schsu/breeze-asr-25-coreai-fp16) · [模型匯出流程](docs/explain/2026-11-30-breeze-core-ai-validation.html)
 

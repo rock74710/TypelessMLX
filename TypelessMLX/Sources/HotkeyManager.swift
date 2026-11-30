@@ -190,6 +190,9 @@ class HotkeyManager {
             failTask(id, message: error)
             return
         }
+        if model.modelType == CoreAITranscriber.modelType {
+            CoreAITranscriber.shared.prewarmFastWorker()
+        }
         ready()
     }
 

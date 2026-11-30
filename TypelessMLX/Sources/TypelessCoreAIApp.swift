@@ -41,6 +41,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Setup hotkey (works even before permissions are fully granted)
         HotkeyManager.shared.setup(appState: appState)
+        if appState.selectedModel.modelType == CoreAITranscriber.modelType {
+            CoreAITranscriber.shared.prewarmFastWorker()
+        }
 
         // Periodically re-check permissions
         permissionCheckTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
@@ -54,6 +57,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         permissionCheckTimer?.invalidate()
         logInfo("App", "TypelessCoreAI shutting down")
         HotkeyManager.shared.cancelCurrentTask()
+        CoreAITranscriber.shared.stopFastWorker()
         AudioRecorder.shared.forceReset()
     }
 
