@@ -1,5 +1,6 @@
 {
-  "schema-version": 13,
+  "next_update_date": "2026-12-01",
+  "schema-version": 14,
   "switches": {
     "ag-dir": ".agentflow",
     "auto-commit": "on",
@@ -11,6 +12,7 @@
     "omit-asker": "off",
     "omit-run": "off",
     "omit-wip": "off",
+    "save-evidence": "off",
     "saving-mode": "off",
     "use-lang": "zh-tw"
   },
@@ -20,7 +22,7 @@
     "explore": "better",
     "spike": "better",
     "spec": "better",
-    "implementation": "basic",
+    "implementation": "cheap",
     "security-scan": "best",
     "acceptance": "better",
     "learn": "basic",
@@ -34,7 +36,7 @@
         "codex",
         "exec"
       ],
-      "priority": 3,
+      "priority": 1,
       "model-family": "openai"
     },
     {
@@ -49,16 +51,37 @@
   ],
   "model-family": {
     "openai": {
-      "best": "gpt-6-astra/medium",
-      "better": "gpt-6-astra/low",
-      "basic": "gpt-6.1-sol/low",
+      "best": "gpt-6.2-astra/medium",
+      "better": "gpt-6.2-astra/low",
+      "basic": "gpt-6.2-sol/low",
       "cheap": "gpt-6-luna/high"
     },
     "claude": {
-      "best": "claude-opus-5-5/xhigh",
-      "better": "claude-opus-5-5/high",
-      "basic": "claude-sonnet-5-5/high",
-      "cheap": "haiku/high"
+      "best": "claude-opus-5-5/high",
+      "better": "claude-opus-5-5/medium",
+      "basic": "claude-sonnet-5-5/medium",
+      "cheap": "claude-haiku-5-5/xhigh"
     }
+  },
+  "looper-routes": {
+    "task": {
+      "kind": "cli",
+      "provider": "codex",
+      "model-family": "openai"
+    },
+    "repair": {
+      "kind": "cli",
+      "provider": "codex",
+      "model-family": "openai"
+    },
+    "acceptance": {
+      "kind": "cli",
+      "provider": "codex",
+      "model-family": "openai"
+    }
+  },
+  "looper-limits": {
+    "max-workers": 3,
+    "max-repairs": 2
   }
 }

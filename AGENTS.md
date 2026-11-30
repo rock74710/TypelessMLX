@@ -64,3 +64,13 @@ TypelessMLX/
 
 - **WhisperType**: `../WhisperType` (AudioRecorder, TextPaster, HotkeyManager 架構)
 - **Speak2**: `../speak2` (LiveTranscriptionPanel 浮動面板 UI)
+
+## Workflow for GPT-6.2 Sol
+
+1. Read the applicable project instructions before changing files. Check the worktree status when the project uses Git.
+2. Read the files relevant to the request. Preserve existing user edits.
+3. Make the smallest change that meets the request. Use reasonable, reversible assumptions.
+4. Run the applicable project checks for the changed behavior. For documentation, check paths, commands, and formatting.
+5. Report the result, checks run, and any work that remains.
+
+Prefix shell commands with `rtk`. Use `rtk proxy <command>` for unfiltered output.
