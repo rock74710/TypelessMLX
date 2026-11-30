@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>輔助使用權限加不進去的原因</title>
+<style>
+body{max-width:46rem;margin:2rem auto;padding:0 1rem;font:1rem/1.7 system-ui,-apple-system,"PingFang TC",sans-serif;color:#172333;background:#fff}
+h1{font-size:1.5rem;border-bottom:3px solid #2d6cdf;padding-bottom:.4rem}
+h2{font-size:1.15rem;margin-top:2rem;color:#1b4b9e}
+table{border-collapse:collapse;width:100%;margin:1rem 0}
+td,th{padding:.45rem .5rem;text-align:left;border-bottom:1px solid #d7dde6;vertical-align:top}
+th{background:#f2f6fc}
+code{background:#f2f4f7;padding:.1rem .3rem;border-radius:3px;font-size:.9em}
+.box{background:#f7fafd;border-left:4px solid #2d6cdf;padding:.8rem 1rem;margin:1rem 0}
+.warn{background:#fff8ec;border-left-color:#d98a00}
+ol li,ul li{margin:.35rem 0}
+</style>
+</head>
+<body>
+
+<h1>輔助使用權限加不進去的原因</h1>
+
+<p>日期：2026-11-30 20:11。版本：TypelessCoreAI 1.1.0。</p>
+
+<h2>結論</h2>
+
+<div class="box">
+<p>系統裡有 14 個 App 複本共用同一個 Bundle ID <code>com.typelessmlx.app</code>。macOS 的權限紀錄用 Bundle ID 做鍵值。複本太多時，系統設定無法決定要授權哪一個複本。所以開關加不進去。</p>
+<p>我已移除多餘的複本，並重設輔助使用紀錄。現在只剩 <code>/Applications/TypelessCoreAI.app</code> 一個。</p>
+</div>
+
+<h2>對方說了什麼</h2>
+
+<p>「目前還是加不進 mac 的授權」。這是第二次回報同一個現象。</p>
+
+<h2>對方提供了什麼</h2>
+
+<p>只有文字回報。我自己查了簽章、Info.plist、App 日誌與系統登錄資料。</p>
+
+<h2>我分析看到什麼</h2>
+
+<table>
+<tr><th>檢查項目</th><th>結果</th><th>判讀</th></tr>
+<tr><td>簽章</td><td>Apple Development: hsu Rock，驗證通過</td><td>正常。不是簽章問題。</td></tr>
+<tr><td>指定需求</td><td>綁定 Bundle ID 加憑證，不綁雜湊值</td><td>正常。重新編譯不會失效。</td></tr>
+<tr><td>Info.plist</td><td>Bundle ID 與執行檔名稱正確</td><td>正常。</td></tr>
+<tr><td>沙盒</td><td>未啟用沙盒</td><td>正常。沙盒 App 不能取得輔助使用。</td></tr>
+<tr><td>App 日誌</td><td><code>mic=true ax=false</code></td><td>麥克風已授權。輔助使用未授權。</td></tr>
+<tr><td>同 Bundle ID 複本</td><td>14 個</td><td><strong>這是主因。</strong></td></tr>
+<tr><td>已掛載的 DMG</td><td><code>/Volumes/TypelessCoreAI</code> 仍掛載</td><td>又多一個複本來源。</td></tr>
+</table>
+
+<p>14 個複本包含：<code>/Applications</code> 裡兩個隱藏備份資料夾、<code>build/</code> 裡 9 個舊版與測試版、<code>.build/</code> 裡 2 個探測版，以及掛載中的 DMG。</p>
+
+<h2>我做了什麼</h2>
+
+<ol>
+<li>結束 App 與常駐的 GPU helper。</li>
+<li>把 <code>/Applications/.typelesscoreai-ax.*</code> 與 <code>.typelesscoreai-sign.*</code> 兩個備份移到 <code>~/.local/share/typelessmlx/app-backups/dedup-20261130-201004/</code>。</li>
+<li>把 13 個 <code>build/</code> 與 <code>.build/</code> 的 App 複本移到同一個備份資料夾的 <code>build-copies/</code>。</li>
+<li>在備份資料夾放 <code>.metadata_never_index</code>，讓 Spotlight 不再索引這些複本。</li>
+<li>退出掛載中的 DMG。</li>
+<li>從系統登錄資料移除所有舊路徑，再重新登錄 <code>/Applications/TypelessCoreAI.app</code>。</li>
+<li>執行 <code>tccutil reset Accessibility / ListenEvent / PostEvent com.typelessmlx.app</code>。</li>
+<li>重新啟動 App，並開啟「隱私權與安全性 → 輔助使用」。</li>
+</ol>
+
+<p>驗證：<code>mdfind</code> 與系統登錄資料現在都只回報一個 App 路徑。檔案沒有刪除，全部可以還原。</p>
+
+<h2>你現在要做什麼</h2>
+
+<ol>
+<li>在已開啟的「輔助使用」清單找 TypelessCoreAI，把開關打開。</li>
+<li>清單沒有該項目時，按「＋」，選 <code>/Applications/TypelessCoreAI.app</code>。</li>
+<li>或從選單列圖示選「⚠️ 輔助使用：未授權」，讓 App 主動請求授權。</li>
+<li>告訴我結果。我會從 App 日誌確認 <code>ax=true</code>。</li>
+</ol>
+
+<div class="box warn">
+<p>之後的注意事項：<code>build-app.sh</code> 每次編譯都會在 <code>build/</code> 留下相同 Bundle ID 的複本。複本累積會再次造成同一個問題。建議在編譯腳本加入清理步驟，或改用不同的測試用 Bundle ID。</p>
+</div>
+
+</body>
+</html>

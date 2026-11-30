@@ -4,15 +4,15 @@
 
 筆記本: .agentflow/devlog.md — root.
 
-工作目錄: /Users/schsu/Documents/Projects/speech/typelessmlx
+工作目錄: /Users/schsu/Documents/Projects/speech/typelesscoreai
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-016 已加入 Breeze Core AI 模型下載。A-008 的 LINE 貼上修正仍待擁有者實機確認，見封存紀錄。
+目前工作: A-025 等待 Q-025-1 的回答（輔助使用開關是否留住）。已清除重複 Bundle ID 複本並重設權限紀錄。
 
-已驗證: 下載後的 Breeze 模型完成中文音檔辨識。App 簽章與 DMG 通過驗證。
+已驗證: 系統現在只登錄一個 `com.typelessmlx.app` 複本，位於 /Applications/TypelessCoreAI.app。簽章與 Info.plist 正常。
 
-下一步: 等待新指示。實體錄音、快捷鍵及目標 App 貼上的連測仍開放。
+下一步: 依 Q-025-1 回答確認 `ax=true`；LINE 再次確認分支仍待實機觸發。
 
 封存紀錄: .agentflow/devlog.archive.md（A-001 至 A-008）。
 ---
@@ -280,5 +280,239 @@
 ---
 
 # → 詢問 / A-017 (schsu)
+
++ 1跟2都要
+
+# → 回覆 / A-017
+
+* _2026-11-30 13:50:05 +0800_
+
+1. 「1跟2都要」
+
+   [發行與實機驗證](../docs/explain/2026-11-30-typelesscoreai-release-qc.html)。GitHub 草稿已有新版 DMG。實機錄音與 Breeze 辨識已確認。LINE 貼上待回報。
+
+## 問題（成批 — 每題附建議預設值）
+
+### Q-017-1
+
+請用測試聊天室的 LINE 輸入框試一次右 Option 聽寫。停止錄音後，請維持 LINE 焦點約 35 秒。文字有出現在輸入框嗎？
+
+建議回覆「有」或「沒有」。收到結果後，會對照同一次操作的日誌。
+
+- ans:
+
+---
+
+# → 詢問 / A-018 (schsu)
+
++ 目前line 這邊又卡住了
+
+# → 回覆 / A-018
+
+* _2026-11-30 13:51:47 +0800_
+
+1. 「目前line 這邊又卡住了」
+
+   Q-017-1 已重測。Breeze 約 30 秒後產生文字。App 無法確認輸入目標，略過貼上並回到待機。[LINE 重測結果](../docs/explain/2026-11-30-line-dictation-stall.html)。
+
+## 問題（成批 — 每題附建議預設值）
+
+- 無。
+
+---
+
+# → 詢問 / A-019 (schsu)
+
++ 請不要消極這樣處理，找出問題，然後解決他
+
+# → 回覆 / A-019
+
+* _2026-11-30 14:05:08 +0800_
+
+1. 「請不要消極這樣處理，找出問題，然後解決他」
+
+   已編譯診斷版。Mac 登入畫面阻擋 LINE 實測，簽章等待期間已停止安裝。[診斷紀錄](../docs/explain/2026-11-30-line-dictation-stall.html)。
+
+## 問題（成批 — 每題附建議預設值）
+
+### Q-019-1
+
+請解鎖 Mac 並點選 LINE 測試聊天的輸入框。回覆「已解鎖」後，可繼續讀取焦點資料。
+
+- ans:
+
+---
+
+# → 詢問 / A-020 (schsu)
+
++ 已解鎖
+
++ 已測，文字沒有出現
+
++ 切回後沒有出現
+
++ 已允許
+
++ 看見提示但沒有出現
+
++ 另外是現在辨識速度很慢，也要找原因。完全比不上之前的mlx版本
+
++ 文字有出現
+
++ 我覺得很大的問題速度太慢呢
+
+# → 回覆 / A-020
+
+* _2026-11-30 15:08:10 +0800_
+
+1. 「已解鎖」
+
+   LINE 修正版已安裝。實機確認切回原輸入框後文字有出現。再次按鍵確認分支通過流程測試，仍待實機觸發。[LINE 修復紀錄](../docs/explain/2026-11-30-line-dictation-stall.html)。
+
+2. 「另外是現在辨識速度很慢，也要找原因。完全比不上之前的mlx版本」
+
+   Core AI 固定用 CPU 跑單體模型，解碼沒有鍵值快取。GPU 隔離試驗未完成模型準備。[辨識速度調查](../docs/explain/2026-11-30-coreai-mlx-latency.html)。
+
+3. 「我覺得很大的問題速度太慢呢」
+
+   同音檔 Core AI 約 33 秒，舊 MLX 暖機後約 0.7 秒。這次已定位耗時，Core AI 尚未提速。現有設定可選原生 macOS 辨識。
+
+## 問題（成批 — 每題附建議預設值）
+
+- 無。
+
+---
+
+# → 詢問 / A-021 (schsu)
+
++ 提速
+
+## [RUN-001] 事件 — 2026-11-30 17:11:13 +0800 (A-021)
+
+- 拆分模型已在本機匯出。App 可在兩個資產備齊時使用拆分模型。
+
+## [WIP-001] 進度 — 2026-11-30 17:11:13 +0800 (A-021)
+
+- 正在比對同一中文音檔的單體模型與拆分模型。下一步是走 App 的辨識入口。
+
+# → 回覆 / A-021
+
+* _2026-11-30 17:12:27 +0800_
+
+1. 「提速」
+
+   已改用拆分模型重用編碼結果。相同中文音檔從 79.42 秒降至 6.97 秒。首次準備模型耗時 11.23 秒。系統已安裝的 App 尚未更新。[提速說明](../docs/explain/2026-11-30-coreai-split-speedup.html)
+
+   風險為中等。完整但損壞的資產會使拆分模型辨識失敗。
+
+## 問題（成批 — 每題附建議預設值）
+
+- 無。
+
+---
+
+# → 詢問 / A-022 (schsu)
+
++ 詢問claude code 有可能達到mlx時的速度嗎？
+
+# → 回覆 / A-022
+
+* _2026-11-30 17:28:45 +0800_
+
+1. 「詢問claude code 有可能達到mlx時的速度嗎？」
+
+   Claude Code 認為有可能。現有量測不足以證明能到 0.7 秒。先用同一音檔與計時範圍比較，之後評估硬體加速與解碼快取。[Claude Code 評估](../docs/explain/2026-11-30-coreai-mlx-parity-claude.html)
+
+## 問題（成批 — 每題附建議預設值）
+
+- 無。
+
+---
+
+# → 詢問 / A-023 (schsu)
+
++ 再想辦法最佳化目前的速度，可以與claude code討論直到超越mlx的版本
+
+## [RUN-001] 事件 — 2026-11-30 19:15:20 +0800 (A-023)
+
+- App 已接上常駐 GPU helper。超時和長錄音會使用完整模型。
+
+# → 回覆 / A-023
+
+* _2026-11-30 19:15:20 +0800_
+
+1. 「再想辦法最佳化目前的速度，可以與claude code討論直到超越mlx的版本」
+
+   六段合成音檔均比舊 MLX 快。GPU 快速模式的暖機中位數為 0.331 至 0.795 秒。輸出文字相同。[效能說明](../docs/explain/2026-11-30-breeze-coreai-faster-than-mlx.html)
+
+   中風險。15 秒視窗可能改變其他錄音的轉寫。新版已打包，系統 App 尚未替換。
+
+## 問題（成批 — 每題附建議預設值）
+
+- 無。
+
+---
+
+# → 詢問 / A-024 (schsu)
+
++ 先幫我更新
+
+# → 回覆 / A-024
+
+* _2026-11-30 19:18:05 +0800_
+
+1. 「先幫我更新」
+
+   已更新並啟動 TypelessCoreAI 1.1.0。安裝版簽章通過驗證，GPU helper 已啟動。舊版備份位於 `~/.local/share/typelessmlx/app-backups/update.CJDbDu/TypelessCoreAI.app`。
+
+## 問題（成批 — 每題附建議預設值）
+
+- 無。
+
+---
+
+# → 詢問 / A-025 (schsu)
+
++ godev 目前還是加不進mac的授權
+
+## [RUN-001] 事件 — 2026-11-30 20:11:50 +0800 (A-025)
+
+- 找到主因：14 個 App 複本共用 Bundle ID `com.typelessmlx.app`。macOS 的權限紀錄以 Bundle ID 為鍵值，複本過多使系統設定無法決定授權對象。
+
+- 已把 `/Applications` 的兩個隱藏備份與 `build/`、`.build/` 的 13 個複本移到 `~/.local/share/typelessmlx/app-backups/dedup-20261130-201004/`，並加上 `.metadata_never_index`。檔案未刪除。
+
+- 已退出掛載中的 `/Volumes/TypelessCoreAI`，清除系統登錄的舊路徑，重新登錄 `/Applications/TypelessCoreAI.app`，並重設輔助使用紀錄。
+
+- 簽章、指定需求、Info.plist 與沙盒設定均正常，不是失敗原因。
+
+# → 回覆 / A-025
+
+* _2026-11-30 20:11:50 +0800_
+
+1. 「godev 目前還是加不進mac的授權」
+
+   主因是同一個 Bundle ID 有 14 個 App 複本。已清到只剩 `/Applications/TypelessCoreAI.app` 一個，並重設權限紀錄與重新啟動 App。[原因與處理](../docs/explain/2026-11-30-accessibility-duplicate-bundles.html)
+
+   尚未證實已修好。重設後日誌仍是 `ax=false`，因為授權需要你本人在系統提示或系統設定確認。「輔助使用」頁面已開啟。
+
+   後續風險：`build-app.sh` 每次編譯都會再產生相同 Bundle ID 的複本，問題可能復發。
+
+## 問題（成批 — 每題附建議預設值）
+
+- Q-025-1：在已開啟的「輔助使用」清單把 TypelessCoreAI 打開（或按「＋」選 `/Applications/TypelessCoreAI.app`）之後，開關有留住嗎？被卡住的工作是驗證 `ax=true`。
+
+  建議預設值：先試清單開關；無效再從選單列選「⚠️ 輔助使用：未授權」讓 App 主動請求。
+
+  - ans:
+
+- Q-025-2：要不要修改 `build-app.sh`，讓它清理舊的 `build/` App 複本或改用測試專用 Bundle ID，避免同一問題復發？
+
+  建議預設值：要——編譯前清理 `build/` 內的舊 App 複本。
+
+  - ans:
+
+---
+
+# → 詢問 / A-026 (schsu)
 
 +
