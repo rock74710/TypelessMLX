@@ -1,5 +1,5 @@
 import Foundation
-import TypelessMLXHotkeySupport
+import TypelessCoreAIHotkeySupport
 
 func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
     if !condition() {
@@ -115,4 +115,4 @@ testInvalidValuesFallBackToRightOption()
 testKeyDownAndKeyUpTransitions()
 testModifierFlagRawValueMapping()
 testHoldReleaseDuringPreparationCancelsLateStart()
-print("TypelessMLXHotkeySupportTests passed")
+print("TypelessCoreAIHotkeySupportTests passed")

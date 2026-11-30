@@ -2,7 +2,7 @@ import SwiftUI
 import AVFoundation
 
 @main
-struct TypelessMLXApp: App {
+struct TypelessCoreAIApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     var body: some Scene {
@@ -20,7 +20,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installCrashHandler()
-        logInfo("App", "TypelessMLX launching...")
+        logInfo("App", "TypelessCoreAI launching...")
 
         // Menu bar only app — no Dock icon
         NSApp.setActivationPolicy(.accessory)
@@ -36,9 +36,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             logInfo("App", "Speech recognition authorization: \(granted)")
         }
 
-        // Check if Python venv is ready; if not, show setup
-        checkBackendAndSetup()
-
         // Pre-warm Apple Foundation Models session if enabled
         warmUpTextRefinerIfNeeded()
 
@@ -50,16 +47,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             self?.recheckPermissions()
         }
 
-        logInfo("App", "TypelessMLX launch complete")
+        logInfo("App", "TypelessCoreAI launch complete")
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         permissionCheckTimer?.invalidate()
-        logInfo("App", "TypelessMLX shutting down")
+        logInfo("App", "TypelessCoreAI shutting down")
         HotkeyManager.shared.cancelCurrentTask()
-        ModelManager.shared.cancelDownload()
         AudioRecorder.shared.forceReset()
-        WhisperBridge.shared.stopProcess()
     }
 
     private func installCrashHandler() {
@@ -125,38 +120,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func checkBackendAndSetup() {
-        guard appState.selectedModel.modelType != CoreAITranscriber.modelType else { return }
-        if WhisperBridge.isVenvReady() {
-            logInfo("App", "Python venv ready — starting WhisperBridge")
-            WhisperBridge.shared.start { [weak self] success in
-                self?.appState.hasPythonBackend = WhisperBridge.shared.backendIsReady
-                self?.appState.updatePermissionState()
-                logInfo("App", "WhisperBridge started: \(success)")
-            }
-        } else {
-            logInfo("App", "Python venv not ready — showing setup")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                SetupWindowController.shared.show {
-                    logInfo("App", "Setup complete")
-                }
-            }
-        }
-    }
-
     private func showAccessibilityAlert() {
         DispatchQueue.main.async {
             let alert = NSAlert()
             alert.messageText = "需要輔助使用權限"
             alert.informativeText = """
-            TypelessMLX 需要輔助使用權限，才能將辨識文字貼入其他應用程式。
+            TypelessCoreAI 需要輔助使用權限，才能將辨識文字貼入其他應用程式。
 
             請點擊「開啟設定」：
             1. 點擊 + 按鈕
-            2. 選擇 TypelessMLX.app 並加入
+            2. 選擇 TypelessCoreAI.app 並加入
             3. 開啟開關
 
-            授權後可能需要重新啟動 TypelessMLX。
+            授權後可能需要重新啟動 TypelessCoreAI。
             """
             alert.alertStyle = .warning
             alert.addButton(withTitle: "開啟設定")

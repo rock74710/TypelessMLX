@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import Combine
 import UserNotifications
-import TypelessMLXHotkeySupport
+import TypelessCoreAIHotkeySupport
 
 class StatusBarController {
     private var statusItem: NSStatusItem
@@ -19,7 +19,7 @@ class StatusBarController {
 
     private func setupButton() {
         if let button = statusItem.button {
-            button.image = NSImage(systemSymbolName: "mic.fill", accessibilityDescription: "TypelessMLX")
+            button.image = NSImage(systemSymbolName: "mic.fill", accessibilityDescription: "TypelessCoreAI")
             button.image?.isTemplate = true
         }
     }
@@ -46,13 +46,13 @@ class StatusBarController {
             .compactMap { $0 }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] message in
-                self?.showNotification(title: "TypelessMLX", body: message)
+                self?.showNotification(title: "TypelessCoreAI", body: message)
             }
             .store(in: &cancellables)
 
         // Model and routing settings are persisted through AppStorage rather
         // than @Published properties. Refresh the menu when those values
-        // change so the native/Python status and model copy stay current.
+        // change so the model label stay current.
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateMenu() }
@@ -63,15 +63,15 @@ class StatusBarController {
         guard let button = statusItem.button else { return }
         switch status {
         case .idle:
-            button.image = NSImage(systemSymbolName: "mic.fill", accessibilityDescription: "TypelessMLX - 待機")
+            button.image = NSImage(systemSymbolName: "mic.fill", accessibilityDescription: "TypelessCoreAI - 待機")
             button.image?.isTemplate = true
             button.contentTintColor = nil
         case .recording:
-            button.image = NSImage(systemSymbolName: "mic.circle.fill", accessibilityDescription: "TypelessMLX - 錄音中")
+            button.image = NSImage(systemSymbolName: "mic.circle.fill", accessibilityDescription: "TypelessCoreAI - 錄音中")
             button.image?.isTemplate = false
             button.contentTintColor = .systemRed
-        case .transcribing, .preparing, .refining, .awaitingInput:
-            button.image = NSImage(systemSymbolName: "ellipsis.circle.fill", accessibilityDescription: "TypelessMLX - 辨識中")
+        case .transcribing, .refining, .awaitingInput:
+            button.image = NSImage(systemSymbolName: "ellipsis.circle.fill", accessibilityDescription: "TypelessCoreAI - 辨識中")
             button.image?.isTemplate = false
             button.contentTintColor = .systemOrange
         }
@@ -93,11 +93,6 @@ class StatusBarController {
             }
             if !appState.hasAccessibilityPermission {
                 let item = NSMenuItem(title: "  ⚠️ 輔助使用：未授權", action: #selector(openAccessibilitySettings), keyEquivalent: "")
-                item.target = self
-                menu.addItem(item)
-            }
-            if appState.requiresPythonBackend && !appState.hasPythonBackend {
-                let item = NSMenuItem(title: "  ⚠️ Python 後端：未就緒", action: #selector(showSetup), keyEquivalent: "")
                 item.target = self
                 menu.addItem(item)
             }
@@ -143,11 +138,6 @@ class StatusBarController {
 
         menu.addItem(NSMenuItem.separator())
 
-        // Setup / Settings
-        let setupItem = NSMenuItem(title: "設定與安裝...", action: #selector(showSetup), keyEquivalent: "")
-        setupItem.target = self
-        menu.addItem(setupItem)
-
         let settingsItem = NSMenuItem(title: "偏好設定...", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
@@ -158,7 +148,7 @@ class StatusBarController {
 
         menu.addItem(NSMenuItem.separator())
 
-        let quitItem = NSMenuItem(title: "結束 TypelessMLX", action: #selector(quit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "結束 TypelessCoreAI", action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 
@@ -167,10 +157,6 @@ class StatusBarController {
 
     @objc private func openAccessibilitySettings() {
         TextPaster.openAccessibilitySettings()
-    }
-
-    @objc private func showSetup() {
-        SetupWindowController.shared.show()
     }
 
     @objc private func copyLastTranscription() {
@@ -226,7 +212,7 @@ class SettingsWindowController: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        win.title = "TypelessMLX 偏好設定"
+        win.title = "TypelessCoreAI 偏好設定"
         win.contentView = hostingView
         win.center()
         win.isReleasedWhenClosed = false

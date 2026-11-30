@@ -1,6 +1,6 @@
 import Cocoa
 import Carbon
-import TypelessMLXWorkflowSupport
+import TypelessCoreAIWorkflowSupport
 
 /// 欄位或選取資訊可能取不到（例如 LINE、Electron App）。
 /// 這些欄位為選擇性：只比對實際抓到的部分，缺少的部分不阻擋貼上。

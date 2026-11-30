@@ -1,5 +1,5 @@
 import Foundation
-import TypelessMLXTextSupport
+import TypelessCoreAITextSupport
 
 #if canImport(FoundationModels)
 import FoundationModels

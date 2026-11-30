@@ -2,9 +2,9 @@ import SwiftUI
 import AppKit
 import AVFoundation
 import ServiceManagement
-import TypelessMLXHotkeySupport
-import TypelessMLXWorkflowSupport
-import TypelessMLXTextSupport
+import TypelessCoreAIHotkeySupport
+import TypelessCoreAIWorkflowSupport
+import TypelessCoreAITextSupport
 
 struct SettingsView: View {
     @EnvironmentObject var appState: AppState
@@ -151,25 +151,6 @@ struct GeneralSettingsTab: View {
                 if !appState.hasAccessibilityPermission {
                     Button("開啟輔助使用設定") { TextPaster.openAccessibilitySettings() }
                 }
-                if appState.requiresPythonBackend {
-                    HStack {
-                        Text("Python 後端")
-                        Spacer()
-                        PermissionBadge(granted: appState.hasPythonBackend)
-                    }
-                } else {
-                    HStack {
-                        Text("macOS 語音辨識")
-                        Spacer()
-                        Text("自動路由")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                    Text(nativeSpeechStatusText)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 Button("開啟系統設定") {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy")!)
                 }
@@ -197,13 +178,6 @@ struct GeneralSettingsTab: View {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"
         return "\(version) (build \(build))"
-    }
-
-    private var nativeSpeechStatusText: String {
-        if #available(macOS 26, *) {
-            return "macOS 26+ 優先使用新的 Speech API；若語系、系統能力或資產不支援，會自動切換相容模式。"
-        }
-        return "此 macOS 版本使用相容模式；升級至 macOS 26+ 後會優先使用新的 Speech API。"
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {
@@ -293,160 +267,27 @@ struct PermissionBadge: View {
     }
 }
 
-// MARK: - Model Row
-
-struct ModelRow: View {
-    let model: MLXModel
-    let isSelected: Bool
-    let isCached: Bool
-    let readinessText: String
-    let sizeString: String
-    let isDownloading: Bool
-    let downloadStatusText: String
-    let anyDownloading: Bool
-    let onSelect: () -> Void
-    let onDownload: () -> Void
-    let onDelete: () -> Void
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            // Left: name + status badge + description
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(model.id).font(.body.bold())
-                    cacheStatusBadge
-                }
-                Text(model.description).font(.caption).foregroundColor(.secondary)
-            }
-
-            Spacer()
-
-            // Right: action buttons + selected checkmark
-            HStack(spacing: 6) {
-                if model.id == "macos-speech" {
-                    // No download needed — built into macOS
-                    EmptyView()
-                } else if !model.isLocal {
-                    if isDownloading {
-                        HStack(spacing: 4) {
-                            ProgressView().scaleEffect(0.7).frame(width: 14, height: 14)
-                            Text(downloadStatusText.isEmpty ? "下載中..." : downloadStatusText)
-                                .font(.caption).foregroundColor(.orange)
-                        }
-                    } else if isCached {
-                        Button(action: onDelete) {
-                            Image(systemName: "trash").font(.caption)
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundColor(.secondary)
-                        .help("刪除本地快取")
-                    } else {
-                        Button(action: onDownload) {
-                            Label("下載", systemImage: "arrow.down.circle")
-                                .font(.caption)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(anyDownloading)
-                    }
-                }
-
-                if isSelected {
-                    Image(systemName: "checkmark").foregroundColor(.accentColor)
-                }
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onSelect)
-    }
-
-    @ViewBuilder
-    private var cacheStatusBadge: some View {
-        if model.modelType == "macos" {
-            // macOS built-in — always ready, no badge needed
-            EmptyView()
-        } else if isDownloading {
-            EmptyView()
-        } else if isCached {
-            badge(readinessText + (sizeString.isEmpty ? "" : " · " + sizeString), color: .green)
-        } else {
-            badge(readinessText, color: .secondary)
-        }
-    }
-
-    private func badge(_ text: String, color: Color) -> some View {
-        Text(text).font(.caption).foregroundColor(color)
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(color.opacity(0.1))
-            .cornerRadius(4)
-    }
-}
-
 // MARK: - Model Tab
 
 struct ModelSettingsTab: View {
     @EnvironmentObject var appState: AppState
-    @StateObject private var modelManager = ModelManager.shared
     @State private var dictionaryTerms: String = DictionaryService.shared.rawTerms
-    @State private var deleteConfirmModelID: String?
 
     var body: some View {
         Form {
             Section("ASR 模型") {
-                ForEach(AppState.availableModels) { model in
-                    ModelRow(
-                        model: model,
-                        isSelected: appState.selectedModelID == model.id,
-                        isCached: modelManager.isCached(model),
-                        readinessText: modelManager.statusText(for: model),
-                        sizeString: modelManager.sizeString(for: model),
-                        isDownloading: modelManager.downloadingModelID == model.id,
-                        downloadStatusText: modelManager.downloadStatusText,
-                        anyDownloading: modelManager.downloadingModelID != nil,
-                        onSelect: { appState.selectedModelID = model.id },
-                        onDownload: { modelManager.download(model) },
-                        onDelete: { deleteConfirmModelID = model.id }
-                    )
-                    .padding(.vertical, 2)
-                }
-            }
-            .onAppear { modelManager.refreshAllStatuses() }
-            .alert("刪除模型快取", isPresented: Binding(
-                get: { deleteConfirmModelID != nil },
-                set: { if !$0 { deleteConfirmModelID = nil } }
-            )) {
-                Button("取消", role: .cancel) { deleteConfirmModelID = nil }
-                Button("刪除", role: .destructive) {
-                    if let id = deleteConfirmModelID,
-                       let model = AppState.availableModels.first(where: { $0.id == id }) {
-                        try? modelManager.delete(model)
-                    }
-                    deleteConfirmModelID = nil
-                }
-            } message: {
-                if let id = deleteConfirmModelID,
-                   let model = AppState.availableModels.first(where: { $0.id == id }) {
-                    Text("確定要刪除「\(model.id)」的本地快取嗎？下次使用時需要重新下載。")
-                }
-            }
-            .alert("下載失敗", isPresented: Binding(
-                get: { modelManager.downloadError != nil },
-                set: { if !$0 { modelManager.downloadError = nil } }
-            )) {
-                Button("重試") {
-                    if let errMsg = modelManager.downloadError,
-                       let id = errMsg.components(separatedBy: "：").last,
-                       let model = AppState.availableModels.first(where: { $0.id == id }) {
-                        modelManager.downloadError = nil
-                        modelManager.download(model)
+                Picker("辨識引擎", selection: $appState.selectedModelID) {
+                    ForEach(AppState.availableModels) { model in
+                        Text(model.description).tag(model.id)
                     }
                 }
-                Button("取消", role: .cancel) { modelManager.downloadError = nil }
-            } message: {
-                Text(modelManager.downloadError ?? "")
+                if appState.selectedModel.modelType == CoreAITranscriber.modelType,
+                   let error = CoreAITranscriber.preparationError {
+                    Text(error).font(.caption).foregroundColor(.secondary)
+                }
             }
 
-            Section("語言") {
+            Section("macOS 語音辨識語言") {
                 Picker("辨識語言", selection: $appState.language) {
                     Text("自動偵測").tag("auto")
                     Text("中文（台灣）").tag("zh")
@@ -476,35 +317,14 @@ struct ModelSettingsTab: View {
                 VocabularyRulesView()
             }
 
-            Section(header: Text("提示詞（Initial Prompt）"),
-                    footer: Text("引導辨識結果的格式與語言風格，可留空")) {
-                TextEditor(text: $appState.initialPrompt)
-                    .font(.body)
-                    .frame(height: 72)
-                    .overlay(alignment: .topLeading) {
-                        if appState.initialPrompt.isEmpty {
-                            Text("例：以下是繁體中文的語音辨識結果。")
-                                .foregroundColor(.secondary.opacity(0.6))
-                                .font(.body)
-                                .padding(.top, 8)
-                                .padding(.leading, 4)
-                                .allowsHitTesting(false)
-                        }
-                    }
-                Text("提示詞與自訂詞典合計上限 600 字元，請只保留最關鍵的專名或語境。")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
             Section(header: Text("自訂詞典"),
-                    footer: Text("一行一個詞，辨識時自動注入提示詞提升精度（例：專有名詞、品牌名稱、縮寫）。原生 macOS 語音路由最多使用 40 個詞，每詞最多 80 字元。")) {
+                    footer: Text("一行一個詞，macOS 原生語音辨識可使用這些詞作為辨識提示，最多 40 個詞，每詞最多 80 字元。")) {
                 TextEditor(text: $dictionaryTerms)
                     .font(.body.monospaced())
                     .frame(height: 80)
                     .overlay(alignment: .topLeading) {
                         if dictionaryTerms.isEmpty {
-                            Text("例：TypelessMLX\nBreeze-ASR")
+                            Text("例：TypelessCoreAI\nBreeze-ASR")
                                 .foregroundColor(.secondary.opacity(0.6))
                                 .font(.body.monospaced())
                                 .padding(.top, 8)
@@ -517,13 +337,6 @@ struct ModelSettingsTab: View {
                     }
             }
 
-            Section {
-                Button("開啟設定與安裝視窗") {
-                    SetupWindowController.shared.show()
-                }
-                .buttonStyle(.link)
-                .help("安裝 Python 環境或重新轉換 Breeze-ASR-25")
-            }
         }
         .formStyle(.grouped)
     }

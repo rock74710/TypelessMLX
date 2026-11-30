@@ -1,5 +1,5 @@
 import Cocoa
-import TypelessMLXWorkflowSupport
+import TypelessCoreAIWorkflowSupport
 
 func check(_ value: @autoclosure () -> Bool, _ message: String) {
     if !value() { fatalError(message) }
@@ -144,4 +144,4 @@ check(capturedFactsAgree([true, nil, true]), "captured and matching facts allow 
 check(!capturedFactsAgree([true, false, nil]), "a changed captured fact blocks paste")
 check(!capturedFactsAgree([nil, nil, false]), "a vanished captured fact blocks paste")
 
-print("TypelessMLXWorkflowTests passed")
+print("TypelessCoreAIWorkflowTests passed")

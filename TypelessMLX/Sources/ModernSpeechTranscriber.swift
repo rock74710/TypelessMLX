@@ -1,7 +1,7 @@
 import Foundation
 import Speech
 import AVFoundation
-import TypelessMLXSpeechBackendPolicy
+import TypelessCoreAISpeechBackendPolicy
 
 /// File-based transcription backed by the macOS 26 Speech framework.
 ///

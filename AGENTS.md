@@ -1,6 +1,6 @@
-# TypelessMLX
+# TypelessCoreAI
 
-仿 Spokenly 的 macOS 語音聽寫 App，使用 MLX Whisper 模型（Breeze-ASR-25 預設）。
+macOS 選單列語音聽寫 App，支援 macOS 原生語音辨識與 Breeze-ASR-25 Core AI。
 
 ## 工作流程啟動
 
@@ -14,8 +14,7 @@
 按快捷鍵 (Right Option) → HotkeyManager (NSEvent.flagsChanged)
     → AudioRecorder (AVAudioEngine, native format WAV)
     → RecordingOverlay (浮動 NSPanel, 底部中央)
-    → WhisperBridge (stdin/stdout JSON-RPC → Python subprocess)
-    → transcribe_server.py (mlx_whisper.transcribe)
+    → SpeechStreamer 或 CoreAITranscriber
     → TextPaster (NSPasteboard + CGEvent Cmd+V)
     → 文字打入當前視窗
 ```
@@ -29,9 +28,6 @@ swift build -c release
 # 2. 建立 app bundle 並安裝
 ./build-app.sh --install
 
-# 3. 首次啟動後在設定視窗點「開始安裝」
-#    - 建立 Python venv (~/.local/share/typelessmlx/venv/)
-#    - 下載並轉換 Breeze-ASR-25 (~3GB, ~10-20 min)
 ```
 
 ## 專案結構
@@ -39,40 +35,30 @@ swift build -c release
 ```
 TypelessMLX/
   Sources/
-    TypelessMLXApp.swift      # @main, AppDelegate, 選單列 App
+    TypelessCoreAIApp.swift      # @main, AppDelegate, 選單列 App
     AppState.swift            # 狀態管理, 設定持久化 (AppStorage)
     HotkeyManager.swift       # NSEvent.flagsChanged 快捷鍵監聽
     AudioRecorder.swift       # AVAudioEngine 錄音
-    WhisperBridge.swift       # Python subprocess JSON-RPC 管理
     TextPaster.swift          # NSPasteboard + CGEvent Cmd+V
     RecordingOverlay.swift    # 浮動 NSPanel 指示器 (底部中央)
     StatusBarController.swift # 選單列圖示與選單
     SettingsView.swift        # SwiftUI 偏好設定視窗
-    SetupWindowController.swift # 首次設定 (venv + Breeze 轉換)
-    Logger.swift              # 日誌 (~/.Library/Logs/TypelessMLX/)
+    Logger.swift              # 日誌 (~/.Library/Logs/TypelessCoreAI/)
   Info.plist                  # LSUIElement=YES
   TypelessMLX.entitlements    # 麥克風 + AppleEvents
 
-backend/
-  transcribe_server.py        # 持久化 JSON-RPC Python server
-  convert.py                  # Whisper → MLX 格式轉換
-  requirements.txt            # mlx-whisper, numpy, soundfile
 ```
 
 ## 模型
 
-| 模型 | 路徑/Repo | 說明 |
-|------|---------|------|
-| breeze-asr-25 | `~/.local/share/typelessmlx/models/breeze-asr-25-mlx` | 預設，台灣中文優化 |
-| whisper-large-v3 | `mlx-community/whisper-large-v3-mlx` | 多語言最高精度 |
-| whisper-medium | `mlx-community/whisper-medium-mlx` | 多語言中等 |
-| whisper-small | `mlx-community/whisper-small-mlx` | 多語言最快 |
+- macOS 原生語音辨識為預設。
+- Breeze-ASR-25 Core AI 需要 Apple Silicon、macOS 27 與本機 .aimodel 檔案。
 
 ## 權限需求
 
 - **輔助使用**：CGEvent 貼上文字
 - **麥克風**：AVAudioEngine 錄音
-- **無沙盒**：執行 Python subprocess
+- **語音辨識**：macOS 原生辨識與錄音即時預覽
 
 ## 參考專案
 

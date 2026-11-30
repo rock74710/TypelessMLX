@@ -1,5 +1,5 @@
 import Foundation
-import TypelessMLXSpeechBackendPolicy
+import TypelessCoreAISpeechBackendPolicy
 
 func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
     if !condition() {
@@ -123,4 +123,4 @@ testOtherChineseRegionsDoNotMatchTaiwan()
 testModernAvailabilityAndLocaleGate()
 testLocaleNormalizationIsCaseAndSeparatorStableButStrict()
 testContextualStringNormalization()
-print("TypelessMLXSpeechBackendPolicyTests passed")
+print("TypelessCoreAISpeechBackendPolicyTests passed")

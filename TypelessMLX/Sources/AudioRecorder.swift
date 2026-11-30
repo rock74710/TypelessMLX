@@ -1,11 +1,11 @@
 import AVFoundation
 import CoreAudio
 import Foundation
-import TypelessMLXAudioInputSupport
-import TypelessMLXAudioTapSupport
+import TypelessCoreAIAudioInputSupport
+import TypelessCoreAIAudioTapSupport
 
 /// Records audio using a persistent AVAudioEngine for the entire app lifetime.
-/// Records in native mic format — mlx-whisper handles any conversion needed.
+/// Records in native mic format.
 class AudioRecorder: NSObject {
     static let shared = AudioRecorder()
 
@@ -91,7 +91,7 @@ class AudioRecorder: NSObject {
 
     private func tempAudioURL() -> URL {
         let tempDir = FileManager.default.temporaryDirectory
-        let fileName = "typelessmlx_\(UUID().uuidString).wav"
+        let fileName = "typelesscoreai_\(UUID().uuidString).wav"
         return tempDir.appendingPathComponent(fileName)
     }
 
@@ -411,5 +411,5 @@ class AudioRecorder: NSObject {
 }
 
 extension Notification.Name {
-    static let audioDeviceLost = Notification.Name("TypelessMLX.audioDeviceLost")
+    static let audioDeviceLost = Notification.Name("TypelessCoreAI.audioDeviceLost")
 }

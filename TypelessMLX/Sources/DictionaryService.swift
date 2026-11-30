@@ -1,8 +1,7 @@
 import Foundation
-import TypelessMLXTextSupport
+import TypelessCoreAITextSupport
 
-/// Manages a user-defined vocabulary list that is injected into the Whisper initial_prompt
-/// to bias recognition toward domain-specific terms (proper nouns, abbreviations, etc.).
+/// Stores contextual vocabulary for macOS speech recognition.
 class DictionaryService {
     static let shared = DictionaryService()
     private let correctionStore: VocabularyRuleStore
@@ -65,14 +64,5 @@ class DictionaryService {
 
     func applyReplacements(_ text: String) -> String {
         applyReplacementsDetailed(text).text
-    }
-
-    /// Builds the final Whisper prompt by appending dictionary terms to the user's base prompt.
-    /// Total result is capped at 600 characters to stay within Whisper's prompt limit.
-    func buildPrompt(basePrompt: String) -> String {
-        let dictPart = terms.prefix(40).joined(separator: "、")
-        if dictPart.isEmpty { return basePrompt }
-        let combined = basePrompt.isEmpty ? dictPart : "\(basePrompt) \(dictPart)"
-        return String(combined.prefix(600))
     }
 }

@@ -1,7 +1,7 @@
 import Foundation
 import AVFoundation
-import TypelessMLXAudioTapSupport
-import TypelessMLXTextSupport
+import TypelessCoreAIAudioTapSupport
+import TypelessCoreAITextSupport
 
 func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
     if !condition() {
@@ -20,7 +20,7 @@ func floatBuffer(channels: AVAudioChannelCount, interleaved: Bool = false, frame
         channels: channels,
         interleaved: interleaved
     ), let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else {
-        throw NSError(domain: "TypelessMLXGainAndTextTests", code: 1)
+        throw NSError(domain: "TypelessCoreAIGainAndTextTests", code: 1)
     }
     buffer.frameLength = frames
     return buffer
@@ -143,7 +143,7 @@ func testChineseRulesRequireConfirmedBoundary() {
 }
 
 func testRulePersistenceDeleteUndoAndSourceHistory() throws {
-    let suiteName = "TypelessMLXGainAndTextTests-\(UUID().uuidString)"
+    let suiteName = "TypelessCoreAIGainAndTextTests-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suiteName)!
     defer { defaults.removePersistentDomain(forName: suiteName) }
     let historyID = UUID()
@@ -261,4 +261,4 @@ testPunctuationValidationProtectsMeaningAndControls()
 testHesitationCleanupMatchesBackendRules()
 testAsyncTimeoutDoesNotWaitForLateWork()
 testAsyncTimeoutRespondsToParentCancellation()
-print("TypelessMLXGainAndTextTests passed")
+print("TypelessCoreAIGainAndTextTests passed")

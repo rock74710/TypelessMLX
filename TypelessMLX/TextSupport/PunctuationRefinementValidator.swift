@@ -236,7 +236,7 @@ public struct PunctuationRefinementValidator {
     }
 }
 
-/// Applies the same hesitation cleanup rules as the Python backend.
+/// Removes standalone hesitation sounds from the transcript.
 public enum TextCleanup {
     private static let hesitationPattern = try! NSRegularExpression(
         pattern: "(?<![^\\s，。！？、])(?:呃+|嗯+|啊+|哦+|喔+|哎+)(?=[,，。！？、\\s]|$)"

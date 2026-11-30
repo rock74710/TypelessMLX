@@ -1,6 +1,6 @@
 # STATUS
 
-專案: TypelessMLX
+專案: TypelessCoreAI
 
 筆記本: .agentflow/devlog.md — root.
 
@@ -8,9 +8,9 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-014 已完成 Python 相依性檢查。A-008 的 LINE 貼上修正仍待擁有者實機確認，見封存紀錄。
+目前工作: A-015 已移除 MLX 並完成 TypelessCoreAI 打包。A-008 的 LINE 貼上修正仍待擁有者實機確認，見封存紀錄。
 
-已驗證: 1.1.0 已在 /Applications 啟動。已安裝的 Core AI 工具成功辨識中文測試音檔。
+已驗證: TypelessCoreAI App 簽章與 DMG 通過驗證。套件內的 Core AI 工具完成中文辨識。
 
 下一步: 等待新指示。實體錄音、快捷鍵及目標 App 貼上的連測仍開放。
 
@@ -232,5 +232,29 @@
 ---
 
 # → 詢問 / A-015 (schsu)
+
++ Breeze-ASR-25 MLX、Whisper Large v3、Medium、Small 都刪掉，目前不再相容MLX，名稱也換成TypelessCoreAI
+
+## [RUN-001] 事件 — 2026-11-30 11:04:27 +0800 (A-015)
+
+- 已移除 MLX 模型及 Python 執行路徑。App 與打包品改用 TypelessCoreAI 名稱。保留 bundle ID 和資料路徑，沿用既有偏好設定與 Core AI 模型。
+
+# → 回覆 / A-015
+
+* _2026-11-30 11:06:13 +0800_
+
+1. 「Breeze-ASR-25 MLX、Whisper Large v3、Medium、Small 都刪掉，目前不再相容MLX，名稱也換成TypelessCoreAI」
+
+   [TypelessCoreAI 變更說明](../docs/explain/2026-11-30-typelesscoreai.html)。已產生簽署的 App 和 DMG。
+
+   中風險。變更涉及啟動與引擎切換。已驗證套件和 Core AI 中文音檔辨識。未重新安裝或用實體麥克風測試。工作目錄的打包品包含既有的浮動指示器變更。
+
+## 問題（成批 — 每題附建議預設值）
+
+- 無。
+
+---
+
+# → 詢問 / A-016 (schsu)
 
 +

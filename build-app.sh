@@ -3,7 +3,7 @@ set -e
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BUILD_DIR="$PROJECT_DIR/build"
-APP_NAME="TypelessMLX"
+APP_NAME="TypelessCoreAI"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 ENTITLEMENTS="$PROJECT_DIR/TypelessMLX/TypelessMLX.entitlements"
 INSTALL_DIR="/Applications/$APP_NAME.app"
@@ -60,7 +60,7 @@ if [ -z "$SIGN_IDENTITY" ]; then
 fi
 
 echo "╔══════════════════════════════════════╗"
-echo "║   TypelessMLX Build v${APP_VERSION}        ║"
+echo "║   TypelessCoreAI Build v${APP_VERSION}        ║"
 echo "╚══════════════════════════════════════╝"
 echo ""
 
@@ -116,7 +116,7 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS"
 mkdir -p "$APP_BUNDLE/Contents/Resources"
 
 # Copy executable
-cp ".build/release/TypelessMLX" "$APP_BUNDLE/Contents/MacOS/TypelessMLX"
+cp ".build/release/TypelessCoreAI" "$APP_BUNDLE/Contents/MacOS/TypelessCoreAI"
 
 if [ -n "${COREAI_HELPER:-}" ]; then
     cp "$COREAI_HELPER" "$APP_BUNDLE/Contents/MacOS/typeless-coreai"
@@ -133,15 +133,6 @@ fi
 
 # Copy Info.plist
 cp "TypelessMLX/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
-
-# Copy backend Python files
-mkdir -p "$APP_BUNDLE/Contents/Resources/backend"
-cp backend/transcribe_server.py "$APP_BUNDLE/Contents/Resources/backend/"
-cp backend/model_validation.py "$APP_BUNDLE/Contents/Resources/backend/"
-cp backend/model_manifest.json "$APP_BUNDLE/Contents/Resources/backend/"
-cp backend/convert.py "$APP_BUNDLE/Contents/Resources/backend/"
-cp backend/requirements.txt "$APP_BUNDLE/Contents/Resources/backend/"
-echo "  ✅ Python backend bundled"
 
 # Copy app icon
 if [ -f "$PROJECT_DIR/icon/AppIcon.icns" ]; then
@@ -175,7 +166,7 @@ echo "  ✅ DMG: $DMG_PATH ($DMG_SIZE)"
 # --- Step 5: Report ---
 echo ""
 APP_SIZE=$(du -sh "$APP_BUNDLE" | awk '{print $1}')
-BINARY_SIZE=$(du -sh "$APP_BUNDLE/Contents/MacOS/TypelessMLX" | awk '{print $1}')
+BINARY_SIZE=$(du -sh "$APP_BUNDLE/Contents/MacOS/TypelessCoreAI" | awk '{print $1}')
 echo "═══════════════════════════════════════"
 echo "  ✅ Build complete! v${APP_VERSION}"
 echo "  📍 $APP_BUNDLE"
@@ -189,13 +180,14 @@ echo "════════════════════════�
 if [ "$INSTALL_APP" = "1" ]; then
     echo ""
     echo "📲 Installing to /Applications..."
+    killall "$APP_NAME" 2>/dev/null || true
     killall TypelessMLX 2>/dev/null || true
     sleep 1
     rm -rf "$INSTALL_DIR"
     cp -R "$APP_BUNDLE" "$INSTALL_DIR"
     echo "✅ Installed to $INSTALL_DIR"
     echo ""
-    echo "🚀 Launching TypelessMLX..."
+    echo "🚀 Launching TypelessCoreAI..."
     open "$INSTALL_DIR"
 else
     echo ""
@@ -208,6 +200,5 @@ echo "⚠️  首次使用注意事項："
 echo "  1. 授權麥克風存取（系統設定 → 隱私權 → 麥克風）"
 echo "  2. 授權輔助使用（系統設定 → 隱私權 → 輔助使用）"
 echo "  3. 授權輸入監控（系統設定 → 隱私權 → 輸入監控）"
-echo "  4. MLX 模型需要 Python 環境。Core AI 選項需要本機 Breeze 模型"
-echo "  5. Breeze 優先使用本機 8-bit artifact（~1.5GB）；缺少時沿用舊 FP16 或既有 HF repo"
-echo "  6. 完成後預設按 Right Option 開始錄音；可在偏好設定中自訂快捷鍵"
+echo "  4. Core AI 選項需要本機 Breeze 模型"
+echo "  5. 完成後預設按 Right Option 開始錄音；可在偏好設定中自訂快捷鍵"

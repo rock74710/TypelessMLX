@@ -1,8 +1,8 @@
 import Cocoa
 import Carbon
-import TypelessMLXHotkeySupport
-import TypelessMLXWorkflowSupport
-import TypelessMLXTextSupport
+import TypelessCoreAIHotkeySupport
+import TypelessCoreAIWorkflowSupport
+import TypelessCoreAITextSupport
 
 class HotkeyManager {
     static let shared = HotkeyManager()
@@ -21,8 +21,7 @@ class HotkeyManager {
     private var holdHotkeyState = HoldHotkeyState()
     private let lifecycle = DictationLifecycle()
     private var target: PasteTarget?
-    private var taskModel: MLXModel?
-    private var taskModelPath: String?
+    private var taskModel: SpeechModel?
     private var taskLanguage: String?
     private var taskAudioURL: URL?
     private var taskDuration: TimeInterval = 0
@@ -31,7 +30,6 @@ class HotkeyManager {
     private var taskGainDB: Double = 0
     private var taskGainChanges: [Double] = []
     private var clippingWarning = false
-    private var isPreparingModel = false
     private var retrySourceID: UUID?
     private var timeout: DispatchWorkItem?
     private var refinementTask: Task<Void, Never>?
@@ -177,7 +175,6 @@ class HotkeyManager {
         taskAudioURL = nil
         target = TextPaster.captureTarget()
         taskModel = appState.selectedModel
-        taskModelPath = appState.resolvedModelPath
         taskLanguage = appState.language == "auto" ? nil : appState.language
         taskGainDB = appState.inputGainDB
         taskGainChanges = [taskGainDB]
@@ -186,51 +183,20 @@ class HotkeyManager {
         prepareBackend(id) { [weak self] in self?.beginAudio(id, forHold: forHold) }
     }
 
-    private func prepareBackend(_ id: UUID, ready: @escaping () -> Void) {
-        guard let appState, lifecycle.isCurrent(id), let model = taskModel else { return }
-        if !model.requiresPythonBackend {
-            if model.modelType == CoreAITranscriber.modelType {
-                if let error = CoreAITranscriber.preparationError {
-                    failTask(id, message: error)
-                    return
-                }
-                taskModelPath = CoreAITranscriber.modelURL.path
-            }
-            ready()
+    private func prepareBackend(_ id: UUID, ready: () -> Void) {
+        guard lifecycle.isCurrent(id), let model = taskModel else { return }
+        if model.modelType == CoreAITranscriber.modelType,
+           let error = CoreAITranscriber.preparationError {
+            failTask(id, message: error)
             return
         }
-        appState.setStatus(.preparing)
-        if appState.showFloatingOverlay { showOverlay(text: "模型準備中…按 Esc 取消", isRecording: false) }
-        // 模型管理器負責下載與驗證；一般辨識逾時從準備完成後才開始。
-        isPreparingModel = true
-        ModelManager.shared.prepare(model) { [weak self] result in
-            DispatchQueue.main.async {
-                guard let self, self.lifecycle.isCurrent(id) else { return }
-                self.isPreparingModel = false
-                switch result {
-                case .failure(let error): self.failTask(id, message: "模型準備失敗：\(error.localizedDescription)")
-                case .success(let path):
-                    self.taskModelPath = path
-                    if appState.hasPythonBackend { ready(); return }
-                    WhisperBridge.shared.start { [weak self] success in
-                        DispatchQueue.main.async {
-                            guard let self, self.lifecycle.isCurrent(id) else { return }
-                            appState.hasPythonBackend = success
-                            if success { ready() }
-                            else { self.failTask(id, message: "後端啟動失敗，請開啟設定與安裝視窗") }
-                        }
-                    }
-                }
-            }
-        }
+        ready()
     }
 
     private func beginAudio(_ id: UUID, forHold: Bool = false) {
         guard let appState, lifecycle.isCurrent(id) else { return }
         if forHold, holdHotkeyState.preparationCompleted() != .beginRecording { return }
         appState.setStatus(.recording)
-        appState.liveTranscriptionConfirmedText = ""
-        appState.liveTranscriptionUnconfirmedText = ""
         recordingStartTime = Date()
         AudioRecorder.shared.setInputGainDB(appState.inputGainDB)
         if appState.showFloatingOverlay {
@@ -316,10 +282,8 @@ class HotkeyManager {
         if model.modelType == "macos" {
             SpeechStreamer.shared.transcribe(audioURL: audio, language: taskLanguage,
                 contextualStrings: appState.nativeSpeechContextualStrings, completion: completion)
-        } else if model.modelType == CoreAITranscriber.modelType {
-            CoreAITranscriber.shared.transcribe(audioURL: audio, completion: completion)
         } else {
-            WhisperBridge.shared.transcribe(audioURL: audio, model: taskModelPath, language: taskLanguage, modelType: model.modelType, completion: completion)
+            CoreAITranscriber.shared.transcribe(audioURL: audio, completion: completion)
         }
     }
 
@@ -398,7 +362,6 @@ class HotkeyManager {
         taskGainDB = entry.gainDB ?? 0
         taskGainChanges = entry.gainChanges ?? [taskGainDB]
         taskModel = AppState.availableModels.first { $0.id == entry.model } ?? appState.selectedModel
-        taskModelPath = nil
         taskLanguage = appState.language == "auto" ? nil : appState.language
         lock.lock(); isProcessing = true; lock.unlock()
         prepareBackend(id) { [weak self] in self?.recognize(id) }
@@ -408,7 +371,6 @@ class HotkeyManager {
         guard let appState, let id = lifecycle.id, lifecycle.isCurrent(id) else { return }
         // 先使識別碼失效，再停止會觸發回呼的資源。
         lifecycle.finish(id, phase: .cancelled)
-        if isPreparingModel { ModelManager.shared.cancelDownload(); isPreparingModel = false }
         timeout?.cancel(); timeout = nil
         refinementTask?.cancel(); refinementTask = nil
         appState.updateHistory(id) { $0.phase = .cancelled; $0.delivery = .cancelled }
@@ -461,10 +423,6 @@ class HotkeyManager {
         SpeechStreamer.shared.cancelStreaming()
         SpeechStreamer.shared.cancelTranscription()
         CoreAITranscriber.shared.cancel()
-        if taskModel?.requiresPythonBackend == true {
-            WhisperBridge.shared.stopProcess()
-            appState?.hasPythonBackend = false
-        }
     }
     private func logFinalLatency() {
         guard let stopped = taskStopTime, let routed = taskRoutingStartTime else { return }

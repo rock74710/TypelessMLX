@@ -1,16 +1,15 @@
 import SwiftUI
 import Combine
 import AVFoundation
-import TypelessMLXHotkeySupport
-import TypelessMLXSpeechBackendPolicy
-import TypelessMLXWorkflowSupport
-import TypelessMLXAudioTapSupport
+import TypelessCoreAIHotkeySupport
+import TypelessCoreAISpeechBackendPolicy
+import TypelessCoreAIWorkflowSupport
+import TypelessCoreAIAudioTapSupport
 
 enum AppStatus: String {
     case idle = "待機中"
     case recording = "錄音中..."
     case transcribing = "辨識中..."
-    case preparing = "模型準備中..."
     case refining = "整理中..."
     case awaitingInput = "等待輸入..."
 }
@@ -18,39 +17,18 @@ enum AppStatus: String {
 enum PermissionState: String {
     case ready = "🟢 就緒"
     case missingPermissions = "🟡 缺少權限"
-    case error = "🔴 錯誤"
 }
 
 typealias TranscriptionEntry = TranscriptionRecord
 
-// MLX model definitions
-struct MLXModel: Identifiable {
-    let id: String          // display name / storage key
-    let repoOrPath: String  // HuggingFace repo or local path (resolved at runtime)
+struct SpeechModel: Identifiable {
+    let id: String
     let description: String
-    var isLocal: Bool       // true = local converted model, false = HF repo
-    var modelType: String
-    var requiresPythonBackend: Bool { modelType != "macos" && modelType != CoreAITranscriber.modelType }
+    let modelType: String
 }
 
 class AppState: ObservableObject {
     static let shared = AppState()
-
-    // Breeze remains one stable user-facing model ID while its preferred
-    // artifact moves from the original FP16 directory to the validated local
-    // 8-bit artifact.  Keep the old path as a compatibility fallback for
-    // existing installations; the remote repo is the final fallback for a
-    // machine that has neither local artifact.
-    static let breezeModelID = "breeze-asr-25"
-    static let breezeRemoteRepo = "schsu/breeze-asr-25-mlx"
-    static let breeze8BitModelURL: URL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent(".local/share/typelessmlx/models/breeze-asr-25-mlx-8bit")
-    static let breezeFP16ModelURL: URL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent(".local/share/typelessmlx/models/breeze-asr-25-mlx")
-
-    static func isUsableModelDirectory(_ url: URL) -> Bool {
-        ModelReadiness.isReady(directoryURL: url, modelID: Self.breezeModelID)
-    }
 
     @Published var status: AppStatus = .idle {
         didSet { logInfo("AppState", "Status: \(oldValue.rawValue) → \(status.rawValue)") }
@@ -60,28 +38,9 @@ class AppState: ObservableObject {
     @Published var permissionState: PermissionState = .missingPermissions
     @Published var hasMicPermission: Bool = false
     @Published var hasAccessibilityPermission: Bool = false
-    @Published var hasPythonBackend: Bool = false {
-        didSet {
-            guard oldValue != hasPythonBackend else { return }
-            updatePermissionState()
-        }
-    }
-
-    /// Whether the selected model needs the Python/MLX process. The native
-    /// macOS speech route deliberately does not depend on that process being
-    /// installed or running.
-    var requiresPythonBackend: Bool {
-        selectedModel.requiresPythonBackend
-    }
-
     // Settings (persisted via AppStorage)
     static let defaultModelID = "macos-speech"
-    @AppStorage("selectedModelID") var selectedModelID: String = AppState.defaultModelID {
-        didSet {
-            guard oldValue != selectedModelID else { return }
-            updatePermissionState()
-        }
-    }
+    @AppStorage("selectedModelID") var selectedModelID: String = AppState.defaultModelID
     @AppStorage("showFloatingOverlay") var showFloatingOverlay: Bool = true
     @AppStorage("playSounds") var playSounds: Bool = false
     @AppStorage("launchAtLogin") var launchAtLogin: Bool = false
@@ -103,7 +62,6 @@ class AppState: ObservableObject {
     @AppStorage("language") var language: String = "auto"
     @AppStorage("hotkeyMode") var hotkeyMode: String = "toggle"  // "toggle" or "hold"
     @AppStorage("maxHistoryCount") var maxHistoryCount: Int = 50
-    @AppStorage("initialPrompt") var initialPrompt: String = ""
     @AppStorage("inputDeviceUID") var inputDeviceUID: String = ""  // empty = system default
     @AppStorage("enableTextRefinement") var enableTextRefinement: Bool = true
     @AppStorage("inputGainDB") var inputGainDB: Double = 0 {
@@ -117,57 +75,26 @@ class AppState: ObservableObject {
     }
     @AppStorage("enableVocabularyReplacements") var enableVocabularyReplacements: Bool = true
     @AppStorage("removeFillers") var removeFillers: Bool = false
-    // Live transcription text (set by WhisperBridge progress callbacks)
-    @Published var liveTranscriptionConfirmedText: String = ""
-    @Published var liveTranscriptionUnconfirmedText: String = ""
-
     /// The complete, validated hotkey description shared by the settings UI,
     /// event monitor and status-bar menu.
     var hotkeyDefinition: HotkeyDefinition {
         HotkeyDefinition.sanitizedDefinition(forKeyCode: hotkeyKeyCode)
     }
 
-    // Available MLX models
-    static let availableModels: [MLXModel] = [
-        MLXModel(
+    static let availableModels: [SpeechModel] = [
+        SpeechModel(
             id: "macos-speech",
-            repoOrPath: "",
-            description: "macOS 新語音辨識（26+）／相容模式（不需下載、不需 Python）",
-            isLocal: true, modelType: "macos"
+            description: "macOS 新語音辨識（26+）／相容模式",
+            modelType: "macos"
         ),
-        MLXModel(
+        SpeechModel(
             id: "breeze-asr-25-coreai",
-            repoOrPath: CoreAITranscriber.modelURL.path,
             description: "Breeze-ASR-25 Core AI（macOS 27+，中文，最長 30 秒）",
-            isLocal: true, modelType: CoreAITranscriber.modelType
-        ),
-        MLXModel(
-            id: breezeModelID,
-            repoOrPath: breezeRemoteRepo,
-            description: "Breeze-ASR-25 8-bit（台灣中文優化，約 1.5GB；舊 FP16 相容）",
-            isLocal: false, modelType: "whisper"
-        ),
-        MLXModel(
-            id: "whisper-large-v3",
-            repoOrPath: "mlx-community/whisper-large-v3-mlx",
-            description: "Whisper Large v3（多語言，3.1GB，最高精度）",
-            isLocal: false, modelType: "whisper"
-        ),
-        MLXModel(
-            id: "whisper-medium",
-            repoOrPath: "mlx-community/whisper-medium-mlx",
-            description: "Whisper Medium（多語言，1.5GB）",
-            isLocal: false, modelType: "whisper"
-        ),
-        MLXModel(
-            id: "whisper-small",
-            repoOrPath: "mlx-community/whisper-small-mlx",
-            description: "Whisper Small（465MB，最快）",
-            isLocal: false, modelType: "whisper"
+            modelType: CoreAITranscriber.modelType
         ),
     ]
 
-    var selectedModel: MLXModel {
+    var selectedModel: SpeechModel {
         Self.availableModels.first { $0.id == selectedModelID } ?? Self.availableModels[0]
     }
 
@@ -180,42 +107,6 @@ class AppState: ObservableObject {
             maxCount: 40,
             maxLength: 80
         )
-    }
-
-    /// Resolved model path or HF repo for Python backend
-    var resolvedModelPath: String {
-        let model = selectedModel
-        if model.id == Self.breezeModelID {
-            if Self.isUsableModelDirectory(Self.breeze8BitModelURL) {
-                logInfo(
-                    "AppState",
-                    "Using Breeze 8-bit artifact at \(Self.breeze8BitModelURL.path)"
-                )
-                return Self.breeze8BitModelURL.path
-            }
-            if Self.isUsableModelDirectory(Self.breezeFP16ModelURL) {
-                logWarn(
-                    "AppState",
-                    "Breeze 8-bit artifact unavailable; using legacy FP16 model at \(Self.breezeFP16ModelURL.path)"
-                )
-                return Self.breezeFP16ModelURL.path
-            }
-            logWarn(
-                "AppState",
-                "Breeze local artifacts unavailable; using existing HF repo \(Self.breezeRemoteRepo)"
-            )
-            return Self.breezeRemoteRepo
-        }
-        if !model.requiresPythonBackend { return model.repoOrPath }
-        if model.isLocal {
-            if FileManager.default.fileExists(atPath: model.repoOrPath) {
-                return model.repoOrPath
-            } else {
-                logWarn("AppState", "Local model not found, falling back to whisper-large-v3")
-                return "mlx-community/whisper-large-v3-mlx"
-            }
-        }
-        return model.repoOrPath
     }
 
     private init() {
@@ -264,18 +155,8 @@ class AppState: ObservableObject {
     }
 
     func updatePermissionState() {
-        // Python is only a runtime dependency for MLX models. Treating a
-        // missing Python environment as a permission error made the native
-        // macOS route look broken on a fresh installation.
-        let backendReady = !requiresPythonBackend || hasPythonBackend
-        if hasMicPermission && hasAccessibilityPermission && backendReady {
-            permissionState = .ready
-        } else if !hasMicPermission || !hasAccessibilityPermission {
-            permissionState = .missingPermissions
-        } else {
-            permissionState = .error
-        }
-        logInfo("AppState", "Permission state: \(permissionState.rawValue) [mic=\(hasMicPermission) ax=\(hasAccessibilityPermission) python=\(hasPythonBackend) required=\(requiresPythonBackend)]")
+        permissionState = hasMicPermission && hasAccessibilityPermission ? .ready : .missingPermissions
+        logInfo("AppState", "Permission state: \(permissionState.rawValue) [mic=\(hasMicPermission) ax=\(hasAccessibilityPermission)]")
     }
 
     func refreshPermissions() {

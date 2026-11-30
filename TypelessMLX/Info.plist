@@ -5,15 +5,15 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>zh_TW</string>
     <key>CFBundleExecutable</key>
-    <string>TypelessMLX</string>
+    <string>TypelessCoreAI</string>
     <key>CFBundleIdentifier</key>
     <string>com.typelessmlx.app</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>TypelessMLX</string>
+    <string>TypelessCoreAI</string>
     <key>CFBundleDisplayName</key>
-    <string>TypelessMLX</string>
+    <string>TypelessCoreAI</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -27,11 +27,11 @@
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.productivity</string>
     <key>NSHumanReadableCopyright</key>
-    <string>© 2026 TypelessMLX</string>
+    <string>© 2026 TypelessCoreAI</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>TypelessMLX 需要麥克風權限來錄製您的聲音並進行語音辨識。</string>
+    <string>TypelessCoreAI 需要麥克風權限來錄製您的聲音並進行語音辨識。</string>
 <key>NSSpeechRecognitionUsageDescription</key>
-    <string>TypelessMLX 使用語音辨識功能在錄音期間顯示即時文字預覽，以及提供 macOS 內建語音辨識選項。</string>
+    <string>TypelessCoreAI 使用語音辨識功能在錄音期間顯示即時文字預覽，以及提供 macOS 內建語音辨識選項。</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>NSPrincipalClass</key>
