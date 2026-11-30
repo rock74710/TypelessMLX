@@ -4,6 +4,51 @@ import TypelessCoreAIWorkflowSupport
 func check(_ value: @autoclosure () -> Bool, _ message: String) {
     if !value() { fatalError(message) }
 }
+final class WaitingPasteFixture {
+    let board = NSPasteboard.withUniqueName()
+    let waitDuration: TimeInterval
+    var scheduled: [(TimeInterval, () -> Void)] = []
+    var eligibility: PasteEligibility = .waitForTarget
+    var current = true
+    var now = 100.0
+    var sent = 0
+    var waitNotifications = 0
+    var confirmationNotifications = 0
+    var confirmationPromptAvailable = true
+    var results: [DeliveryResult] = []
+    var diagnostics: [String] = []
+    lazy var paster = PasteTransaction(
+        pasteboard: board,
+        schedule: { [unowned self] delay, work in scheduled.append((delay, work)) },
+        send: { [unowned self] in sent += 1; return true },
+        diagnose: { [unowned self] in diagnostics.append($0) },
+        monotonicTime: { [unowned self] in now },
+        targetWaitDuration: waitDuration,
+        targetPollInterval: 0.25
+    )
+
+    init(waitDuration: TimeInterval = 30) { self.waitDuration = waitDuration }
+    deinit { board.releaseGlobally() }
+
+    func enqueue(_ text: String) {
+        paster.enqueue(text, eligibility: { [unowned self] in eligibility },
+                       isCurrent: { [unowned self] in current },
+                       onWaitingForTarget: { [unowned self] in waitNotifications += 1; return true },
+                       onNeedsTargetConfirmation: { [unowned self] in
+                           confirmationNotifications += 1
+                           return confirmationPromptAvailable
+                       }) {
+            [unowned self] in results.append($0)
+        }
+    }
+
+    func advance(extraDelay: TimeInterval = 0) {
+        check(!scheduled.isEmpty, "missing waiting paste step")
+        let (delay, work) = scheduled.removeFirst()
+        now += delay + extraDelay
+        work()
+    }
+}
 let board = NSPasteboard.withUniqueName()
 defer { board.releaseGlobally() }
 var scheduled: [() -> Void] = []
@@ -47,6 +92,12 @@ enqueue("changed focus")
 eligibility = .targetChanged
 advance()
 check(results.last == .retained, "recheck focus before event")
+eligibility = .allowed
+enqueue("foreground changed after staging")
+eligibility = .waitForTarget
+advance()
+check(results.last == .retained && scheduled.isEmpty, "no foreground wait after clipboard staging")
+check(board.pasteboardItems?.isEmpty != false, "post-stage target change restores clipboard")
 eligibility = .allowed
 enqueue("clipboard race")
 board.clearContents(); board.setString("user copy before event", forType: .string)
@@ -138,10 +189,201 @@ let fileAttrs = try FileManager.default.attributesOfItem(atPath: limit.url(for: 
 check((fileAttrs[.posixPermissions] as? NSNumber)?.intValue == 0o600, "private recording")
 try limit.clear()
 check(limit.identifiers.isEmpty, "clear all recovery recordings")
-// 目標比對：沒抓到的資訊不阻擋貼上（例如 LINE 沒有可用的選取範圍）。
-check(capturedFactsAgree([nil, nil, nil]), "uncaptured facts allow paste")
-check(capturedFactsAgree([true, nil, true]), "captured and matching facts allow paste")
-check(!capturedFactsAgree([true, false, nil]), "a changed captured fact blocks paste")
-check(!capturedFactsAgree([nil, nil, false]), "a vanished captured fact blocks paste")
+// 目標比對：沒抓到的資訊不阻擋貼上；不符項目要能診斷。
+check(mismatchedCapturedTargetFacts([:]).isEmpty, "uncaptured facts allow paste")
+check(mismatchedCapturedTargetFacts([.window: true, .field: true]).isEmpty,
+      "captured and matching facts allow paste")
+check(mismatchedCapturedTargetFacts([.window: true, .field: false]) == [.field],
+      "changed field is identified")
+check(mismatchedCapturedTargetFacts([.selection: false]) == [.selection],
+      "vanished selection is identified")
+
+let lineBundle = "jp.naver.line.mac"
+let terminalBundle = "com.apple.Terminal"
+check(shouldWaitForForegroundReturn(capturedBundleIdentifier: lineBundle,
+                                    currentBundleIdentifier: terminalBundle,
+                                    capturedFieldAvailable: true,
+                                    waitableBundleIdentifier: lineBundle),
+      "LINE with a captured field can wait for foreground return")
+check(!shouldWaitForForegroundReturn(capturedBundleIdentifier: "com.apple.TextEdit",
+                                     currentBundleIdentifier: terminalBundle,
+                                     capturedFieldAvailable: true,
+                                     waitableBundleIdentifier: lineBundle),
+      "other apps do not wait")
+check(!shouldWaitForForegroundReturn(capturedBundleIdentifier: lineBundle,
+                                     currentBundleIdentifier: terminalBundle,
+                                     capturedFieldAvailable: false,
+                                     waitableBundleIdentifier: lineBundle),
+      "LINE without a captured field does not wait")
+check(!shouldWaitForForegroundReturn(capturedBundleIdentifier: lineBundle,
+                                     currentBundleIdentifier: lineBundle,
+                                     capturedFieldAvailable: true,
+                                     waitableBundleIdentifier: lineBundle),
+      "same foreground app does not wait")
+check(canRequestLineTargetConfirmation(capturedBundleIdentifier: lineBundle,
+                                      currentBundleIdentifier: lineBundle,
+                                      sameProcess: true,
+                                      capturedFieldAvailable: true,
+                                      currentFieldIsTextArea: true,
+                                      mismatchedFacts: [.field],
+                                      lineBundleIdentifier: lineBundle),
+      "field-only LINE mismatch can request explicit confirmation")
+check(!canRequestLineTargetConfirmation(capturedBundleIdentifier: lineBundle,
+                                       currentBundleIdentifier: lineBundle,
+                                       sameProcess: true,
+                                       capturedFieldAvailable: true,
+                                       currentFieldIsTextArea: false,
+                                       mismatchedFacts: [.field],
+                                       lineBundleIdentifier: lineBundle),
+      "non-text-area LINE target cannot request confirmation")
+check(!canRequestLineTargetConfirmation(capturedBundleIdentifier: lineBundle,
+                                       currentBundleIdentifier: lineBundle,
+                                       sameProcess: true,
+                                       capturedFieldAvailable: true,
+                                       currentFieldIsTextArea: true,
+                                       mismatchedFacts: [.field, .selection],
+                                       lineBundleIdentifier: lineBundle),
+      "selection mismatch blocks confirmation")
+check(!canRequestLineTargetConfirmation(capturedBundleIdentifier: lineBundle,
+                                       currentBundleIdentifier: lineBundle,
+                                       sameProcess: false,
+                                       capturedFieldAvailable: true,
+                                       currentFieldIsTextArea: true,
+                                       mismatchedFacts: [.field],
+                                       lineBundleIdentifier: lineBundle),
+      "different process blocks confirmation")
+
+let resumeWait = WaitingPasteFixture()
+resumeWait.board.setString("original clipboard", forType: .string)
+resumeWait.enqueue("dictation")
+check(resumeWait.results.isEmpty && resumeWait.sent == 0 &&
+      resumeWait.board.string(forType: .string) == "original clipboard" &&
+      resumeWait.waitNotifications == 1,
+      "waiting leaves clipboard untouched")
+resumeWait.advance()
+check(resumeWait.results.isEmpty && resumeWait.waitNotifications == 1 &&
+      resumeWait.board.string(forType: .string) == "original clipboard",
+      "waiting prompt is sent only once")
+resumeWait.eligibility = .allowed
+resumeWait.advance()
+check(resumeWait.board.string(forType: .string) == "dictation" && resumeWait.sent == 0,
+      "clipboard stages only after target returns")
+resumeWait.advance()
+check(resumeWait.results.last == .sent && resumeWait.sent == 1,
+      "returned target receives one paste event")
+resumeWait.advance()
+check(resumeWait.board.string(forType: .string) == "original clipboard",
+      "successful waiting paste restores clipboard")
+
+let timeoutWait = WaitingPasteFixture(waitDuration: 1)
+timeoutWait.board.setString("original clipboard", forType: .string)
+timeoutWait.enqueue("timeout")
+for _ in 0..<4 { timeoutWait.advance() }
+check(timeoutWait.results.last == .retained && timeoutWait.sent == 0,
+      "short test timeout retains without pasting")
+check(timeoutWait.board.string(forType: .string) == "original clipboard" &&
+      timeoutWait.diagnostics.contains("target_return_wait_timed_out"),
+      "timeout leaves clipboard untouched and is diagnosed")
+
+let lineConfirmation = WaitingPasteFixture()
+lineConfirmation.board.setString("original clipboard", forType: .string)
+lineConfirmation.eligibility = .needsTargetConfirmation
+lineConfirmation.enqueue("pending result")
+check(lineConfirmation.results.last == .retained && lineConfirmation.sent == 0 &&
+      lineConfirmation.board.string(forType: .string) == "original clipboard" &&
+      lineConfirmation.confirmationNotifications == 1 && lineConfirmation.scheduled.isEmpty,
+      "explicit confirmation keeps result without staging clipboard")
+
+let hiddenConfirmation = WaitingPasteFixture()
+hiddenConfirmation.board.setString("original clipboard", forType: .string)
+hiddenConfirmation.eligibility = .needsTargetConfirmation
+hiddenConfirmation.confirmationPromptAvailable = false
+hiddenConfirmation.enqueue("unprompted result")
+check(hiddenConfirmation.results.last == .retained && hiddenConfirmation.sent == 0 &&
+      hiddenConfirmation.board.string(forType: .string) == "original clipboard" &&
+      hiddenConfirmation.confirmationNotifications == 1 &&
+      hiddenConfirmation.diagnostics.contains("line_target_confirmation_unavailable"),
+      "confirmation without a visible prompt fails closed")
+
+let thirtySecondWait = WaitingPasteFixture()
+thirtySecondWait.enqueue("thirty second wait")
+for _ in 0..<119 { thirtySecondWait.advance() }
+check(thirtySecondWait.results.isEmpty && thirtySecondWait.waitNotifications == 1,
+      "30 second wait remains open until its deadline")
+thirtySecondWait.advance()
+check(thirtySecondWait.results.last == .retained && thirtySecondWait.sent == 0,
+      "30 second deadline retains without pasting")
+
+let lateReturn = WaitingPasteFixture(waitDuration: 1)
+lateReturn.board.setString("original clipboard", forType: .string)
+lateReturn.enqueue("late return")
+lateReturn.eligibility = .allowed
+lateReturn.advance(extraDelay: 1)
+check(lateReturn.results.last == .retained && lateReturn.sent == 0,
+      "callback after deadline cannot paste")
+check(lateReturn.board.string(forType: .string) == "original clipboard" &&
+      lateReturn.diagnostics.contains("target_return_wait_timed_out"),
+      "late return leaves clipboard untouched")
+
+let lateConfirmation = WaitingPasteFixture(waitDuration: 1)
+lateConfirmation.enqueue("late confirmation")
+lateConfirmation.eligibility = .needsTargetConfirmation
+lateConfirmation.advance(extraDelay: 0.75)
+check(lateConfirmation.results.last == .retained && lateConfirmation.sent == 0 &&
+      lateConfirmation.confirmationNotifications == 0,
+      "target confirmation at deadline does not reopen pending state")
+
+let cancelledWait = WaitingPasteFixture()
+cancelledWait.board.setString("original clipboard", forType: .string)
+cancelledWait.enqueue("cancelled wait")
+cancelledWait.current = false
+cancelledWait.advance()
+check(cancelledWait.results.last == .cancelled && cancelledWait.sent == 0 &&
+      cancelledWait.board.string(forType: .string) == "original clipboard",
+      "stale task cancels before clipboard staging")
+
+let secureWait = WaitingPasteFixture()
+secureWait.board.setString("original clipboard", forType: .string)
+secureWait.enqueue("secure wait")
+secureWait.eligibility = .secure
+secureWait.advance()
+check(secureWait.results.last == .blocked && secureWait.sent == 0 &&
+      secureWait.board.string(forType: .string) == "original clipboard",
+      "secure input blocks while waiting")
+
+let permissionWait = WaitingPasteFixture()
+permissionWait.board.setString("original clipboard", forType: .string)
+permissionWait.enqueue("permission wait")
+permissionWait.eligibility = .missingPermission
+permissionWait.advance()
+check(permissionWait.results.last == .failed && permissionWait.sent == 0 &&
+      permissionWait.board.string(forType: .string) == "original clipboard",
+      "permission loss fails while waiting")
+
+let mismatchedReturn = WaitingPasteFixture()
+mismatchedReturn.board.setString("original clipboard", forType: .string)
+mismatchedReturn.enqueue("changed field")
+mismatchedReturn.eligibility = .targetChanged
+mismatchedReturn.advance()
+check(mismatchedReturn.results.last == .retained && mismatchedReturn.sent == 0 &&
+      mismatchedReturn.board.string(forType: .string) == "original clipboard",
+      "changed captured target fails closed")
+
+var confirmationTicket = PendingTargetConfirmation(processID: 42, startedAt: 10, lifetime: 30)
+check(!confirmationTicket.consume(at: 11, currentProcessID: 43, targetIsValid: true),
+      "confirmation ticket rejects another process")
+check(confirmationTicket.consume(at: 11, currentProcessID: 42, targetIsValid: true),
+      "confirmation ticket accepts original process once")
+check(!confirmationTicket.consume(at: 12, currentProcessID: 42, targetIsValid: true),
+      "confirmation ticket is one shot")
+var expiredTicket = PendingTargetConfirmation(processID: 42, startedAt: 10, lifetime: 30)
+check(expiredTicket.isExpired(at: 40) &&
+      !expiredTicket.consume(at: 40, currentProcessID: 42, targetIsValid: true),
+      "confirmation ticket expires at 30 seconds")
+var cancelledTicket = PendingTargetConfirmation(processID: 42, startedAt: 10, lifetime: 30)
+cancelledTicket.cancel()
+check(cancelledTicket.isExpired(at: 11) &&
+      !cancelledTicket.consume(at: 11, currentProcessID: 42, targetIsValid: true),
+      "cancelled confirmation ticket cannot be used")
 
 print("TypelessCoreAIWorkflowTests passed")

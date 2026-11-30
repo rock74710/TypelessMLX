@@ -7,12 +7,22 @@ import TypelessCoreAITextSupport
 class HotkeyManager {
     static let shared = HotkeyManager()
 
+    private struct PendingLinePaste {
+        let id: UUID
+        let text: String
+        let originalTarget: PasteTarget
+        var confirmation: PendingTargetConfirmation
+    }
+
     private var appState: AppState?
     private var flagsMonitor: Any?
     private var localFlagsMonitor: Any?
     private var isRecording = false
     private var recordingStartTime: Date?
     private var overlay: RecordingOverlay?
+    private var isShowingLineReturnPrompt = false
+    private var pendingLinePaste: PendingLinePaste?
+    private var pendingLinePasteTimeout: DispatchWorkItem?
     private let lock = NSLock()
     private var isProcessing = false
     private var hotkeyIsPressed = false
@@ -127,6 +137,10 @@ class HotkeyManager {
         lock.unlock()
 
         DispatchQueue.main.async {
+            if let pending = self.pendingLinePaste {
+                if isKeyPressed { self.confirmPendingLinePaste(pending.id) }
+                return
+            }
             self.lock.lock()
             let currentlyRecording = self.isRecording
             let processing = self.isProcessing
@@ -331,21 +345,103 @@ class HotkeyManager {
             finishTask(id, phase: .completed)
             return
         }
-        TextPaster.shared.pasteText(final, target: target, isCurrent: { [weak self] in self?.lifecycle.isCurrent(id) == true }) { [weak self] outcome in
+        let originalTarget = target
+        TextPaster.shared.pasteText(final, target: originalTarget,
+            isCurrent: { [weak self] in self?.lifecycle.isCurrent(id) == true },
+            onWaitingForTarget: { [weak self] in
+                guard let self, self.lifecycle.isCurrent(id), self.lifecycle.phase == .awaitingInput,
+                      self.appState?.showFloatingOverlay == true, self.overlay != nil else { return false }
+                self.isShowingLineReturnPrompt = true
+                self.overlay?.updateLiveText("請切回原本的 LINE 輸入框")
+                return true
+            },
+            onNeedsTargetConfirmation: { [weak self] in
+                guard let self, self.lifecycle.isCurrent(id), self.lifecycle.phase == .awaitingInput,
+                      self.appState?.showFloatingOverlay == true, self.overlay != nil,
+                      let originalTarget,
+                      originalTarget.bundleIdentifier == TextPaster.lineBundleIdentifier,
+                      originalTarget.field != nil else { return false }
+                return self.requestLinePasteConfirmation(id: id, text: final, target: originalTarget)
+            }) { [weak self] outcome in
             guard let self, self.lifecycle.isCurrent(id) else { return }
-            appState.updateHistory(id) {
-                $0.delivery = outcome
-                $0.phase = outcome == .sent ? .completed : (outcome == .cancelled ? .cancelled : .awaitingInput)
+            if self.pendingLinePaste?.id == id {
+                appState.updateHistory(id) { $0.delivery = .retained; $0.phase = .awaitingInput }
+                return
             }
-            if outcome == .failed {
-                appState.showError("未送出貼上。請檢查輔助使用權限，或在歷史按「複製」。")
-            } else if outcome == .retained {
-                appState.showError("輸入目標已變更或無法確認。請在歷史按「複製」。")
-            } else if outcome == .blocked {
-                appState.showError("安全輸入啟用中，未貼上或複製。結果已保留在歷史。")
-            }
-            self.finishTask(id, phase: outcome == .cancelled ? .cancelled : .completed)
+            self.completePaste(id: id, appState: appState, outcome: outcome)
         }
+    }
+
+    private func requestLinePasteConfirmation(id: UUID, text: String, target: PasteTarget) -> Bool {
+        guard pendingLinePaste == nil,
+              lifecycle.isCurrent(id), lifecycle.phase == .awaitingInput,
+              appState?.showFloatingOverlay == true, overlay != nil else { return false }
+        pendingLinePasteTimeout?.cancel()
+        let confirmation = PendingTargetConfirmation(processID: target.pid,
+            startedAt: ProcessInfo.processInfo.systemUptime, lifetime: 30)
+        pendingLinePaste = PendingLinePaste(id: id, text: text, originalTarget: target,
+                                            confirmation: confirmation)
+        let timeout = DispatchWorkItem { [weak self] in self?.expirePendingLinePaste(id) }
+        pendingLinePasteTimeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: timeout)
+        isShowingLineReturnPrompt = true
+        overlay?.updateLiveText("確認 LINE 輸入框後，再按一次聽寫快捷鍵貼上")
+        logInfo("HotkeyManager", "LINE paste awaits explicit target confirmation")
+        return true
+    }
+
+    private func expirePendingLinePaste(_ id: UUID) {
+        guard let pending = pendingLinePaste, pending.id == id,
+              lifecycle.isCurrent(id) else { return }
+        var confirmation = pending.confirmation
+        confirmation.cancel()
+        pendingLinePaste = nil
+        pendingLinePasteTimeout = nil
+        appState?.updateHistory(id) { $0.delivery = .retained; $0.phase = .awaitingInput }
+        appState?.showError("尚未確認 LINE 輸入框。文字已保留在歷史。")
+        finishTask(id, phase: .completed)
+    }
+
+    private func confirmPendingLinePaste(_ id: UUID) {
+        guard var pending = pendingLinePaste, pending.id == id,
+              lifecycle.isCurrent(id), lifecycle.phase == .awaitingInput else { return }
+        guard let appState,
+              let confirmedTarget = TextPaster.captureConfirmedLineTarget(expectedPID: pending.originalTarget.pid) else {
+            logInfo("HotkeyManager", "LINE paste confirmation ignored: no current nonsecure text area")
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard pending.confirmation.consume(at: now, currentProcessID: confirmedTarget.pid,
+                                           targetIsValid: true) else {
+            expirePendingLinePaste(id)
+            return
+        }
+        pendingLinePasteTimeout?.cancel()
+        pendingLinePasteTimeout = nil
+        pendingLinePaste = nil
+        TextPaster.shared.pasteText(pending.text, target: confirmedTarget,
+            isCurrent: { [weak self] in self?.lifecycle.isCurrent(id) == true },
+            onWaitingForTarget: { false },
+            onNeedsTargetConfirmation: { false }) { [weak self] outcome in
+            guard let self, self.lifecycle.isCurrent(id) else { return }
+            self.completePaste(id: id, appState: appState, outcome: outcome)
+        }
+    }
+
+    private func completePaste(id: UUID, appState: AppState, outcome: DeliveryResult) {
+        guard lifecycle.isCurrent(id) else { return }
+        appState.updateHistory(id) {
+            $0.delivery = outcome
+            $0.phase = outcome == .sent ? .completed : (outcome == .cancelled ? .cancelled : .awaitingInput)
+        }
+        if outcome == .failed {
+            appState.showError("未送出貼上。請檢查輔助使用權限，或在歷史按「複製」。")
+        } else if outcome == .retained {
+            appState.showError("輸入目標已變更或無法確認。請在歷史按「複製」。")
+        } else if outcome == .blocked {
+            appState.showError("安全輸入啟用中，未貼上或複製。結果已保留在歷史。")
+        }
+        finishTask(id, phase: outcome == .cancelled ? .cancelled : .completed)
     }
 
     func retryHistory(_ entry: TranscriptionEntry) {
@@ -460,6 +556,14 @@ class HotkeyManager {
         lock.lock()
         isRecording = false; isProcessing = false; recordingStartTime = nil
         lock.unlock()
+        pendingLinePasteTimeout?.cancel()
+        pendingLinePasteTimeout = nil
+        pendingLinePaste?.confirmation.cancel()
+        pendingLinePaste = nil
+        if isShowingLineReturnPrompt {
+            overlay?.updateLiveText("")
+            isShowingLineReturnPrompt = false
+        }
         holdHotkeyState.reset()
         taskAudioURL = nil; target = nil; retrySourceID = nil
     }
