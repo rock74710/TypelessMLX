@@ -8,11 +8,11 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-025 等待 Q-025-1 的回答（輔助使用開關是否留住）。已清除重複 Bundle ID 複本並重設權限紀錄。
+目前工作: A-026 已發布 TypelessCoreAI 1.1.0。待回答 Q-026-1（本機 origin 走向）與 Q-026-2（build-app.sh 清理複本）。
 
-已驗證: 系統現在只登錄一個 `com.typelessmlx.app` 複本，位於 /Applications/TypelessCoreAI.app。簽章與 Info.plist 正常。
+已驗證: Release v1.1.0 為 Latest，標籤指向 d0f71e6，DMG 為重建版本。六個測試執行檔與 release 建置通過。輔助使用授權已生效（日誌 20:14:57 貼上成功）。
 
-下一步: 依 Q-025-1 回答確認 `ax=true`；LINE 再次確認分支仍待實機觸發。
+下一步: 依 Q-026-1、Q-026-2 回答處理 origin 與建置腳本；LINE 再次確認分支仍待實機觸發。
 
 封存紀錄: .agentflow/devlog.archive.md（A-001 至 A-008）。
 ---
@@ -514,5 +514,73 @@
 ---
 
 # → 詢問 / A-026 (schsu)
+
++ 這個版本可以了，請發去github
+
++ 要記得最後這個更新是做了什麼事，才變那麼快？
+
++ 我目前有typelessCoreAI的repo呢
+
++ 你先上去看一下
+
++ 先不公證，Release 寫明繞過步驟
+
++ 再累一個 squash commit（建議）
+
+## [RUN-001] 事件 — 2026-11-30 20:26:18 +0800 (A-026)
+
+- Q-025-1 已由實機行為解決。日誌 20:14:57 顯示 `Delivery: sent, chars=25`，輔助使用授權生效。
+
+- 六個測試執行檔全部通過。release 建置通過。
+
+- 已提交先前未提交的 LINE 貼上修正與工作流程設定，本機工作樹乾淨。
+
+- 已查看 rock74710/TypelessCoreAI：main 只有 2 個清晨的 squash commit，草稿 Release v1.1.0 的 DMG 是 03:13 的舊版，不含提速與 LINE 修正。因此重建 DMG。
+
+- 已依指示以一個 squash commit 推上 main（d0f71e6），建立並推送 v1.1.0 標籤，替換 Release 資產並發布。Release 說明寫入繞過 Gatekeeper 的步驟。
+
+- 已在 README 新增「辨識速度」章節，記錄提速的三項改動。本機與公開 repo 內容一致。
+
+- 建置會在 `build/` 重新產生相同 Bundle ID 的 App 複本。已移除該複本並重新登錄 /Applications 版本，避免輔助使用授權再次失效。
+
+# → 回覆 / A-026
+
+* _2026-11-30 20:26:18 +0800_
+
+1. 「這個版本可以了，請發去github」
+
+   已發布至 https://github.com/rock74710/TypelessCoreAI/releases/tag/v1.1.0 。狀態為 Latest，非草稿。
+
+   main 新增一個 squash commit `d0f71e6`，v1.1.0 標籤指向同一個 commit。Release 附上重建的 `TypelessCoreAI-1.1.0.dmg`（4,976,118 bytes）與 SHA-256 檔。原草稿的舊 DMG 已替換。
+
+   DMG 未公證，Release 說明已寫明按住 Control 開啟的繞過步驟。
+
+2. 「要記得最後這個更新是做了什麼事，才變那麼快？」
+
+   三項改動，從約 33 秒降到 1 秒以內：拆分模型讓解碼重用同一份編碼結果（79.4 → 7.0 秒）；常駐 GPU helper 讓模型留在記憶體內；15 秒固定視窗加鍵值快取，固定輸入形狀讓 GPU 可排程並縮小編碼範圍。
+
+   已寫入 README 的「辨識速度」章節與 Release 說明，兩處都在公開 repo 內。[實測數據](../docs/explain/2026-11-30-breeze-coreai-faster-than-mlx.html)
+
+3. 「我目前有typelessCoreAI的repo呢」「你先上去看一下」
+
+   該 repo 的 main 與本機 29 個 commit 沒有共同祖先，草稿 Release 的 DMG 是舊版。依你選的做法只累加一個 squash commit，未動既有歷史。
+
+## 問題（成批 — 每題附建議預設值）
+
+- Q-026-1：本機 origin 仍指向舊的 rock74710/TypelessMLX，且落後 31 個 commit 未推送。要怎麼處理？
+
+  建議預設值：把 origin 改指向 TypelessCoreAI，TypelessMLX 保留為舊版下載點不再更新。
+
+  - ans:
+
+- Q-026-2（承 Q-025-2）：要不要修改 `build-app.sh`，在建置後自動清除 `build/` 內的 App 複本，避免輔助使用授權再次失效？
+
+  建議預設值：要——建置產出 DMG 後移除 `build/` 內的 App 複本並取消系統登錄。
+
+  - ans:
+
+---
+
+# → 詢問 / A-027 (schsu)
 
 +
