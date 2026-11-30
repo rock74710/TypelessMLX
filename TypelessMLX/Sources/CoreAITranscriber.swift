@@ -4,8 +4,10 @@ import Foundation
 final class CoreAITranscriber {
     static let shared = CoreAITranscriber()
     static let modelType = "coreai"
-    static let modelURL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent(".local/share/typelessmlx/coreai-prototype/Breeze-ASR-25_float16.aimodel")
+    private static let modelDirectory = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent(".local/share/typelessmlx/coreai-prototype", isDirectory: true)
+    static let modelURL = modelDirectory.appendingPathComponent("Breeze-ASR-25_float16.aimodel")
+    private static let splitDirectory = modelDirectory.appendingPathComponent("Breeze-ASR-25_split_float16")
     static let tokenizerURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".cache/huggingface/hub/models--MediaTek-Research--Breeze-ASR-25/snapshots/cffe7ccb404d025296a00758d0a33468bec3a9d0")
     static var helperURL: URL? { Bundle.main.url(forAuxiliaryExecutable: "typeless-coreai") }
@@ -14,7 +16,7 @@ final class CoreAITranscriber {
     private var cancelled = false
 
     static var preparationError: String? {
-        availabilityError ?? missingAssets(modelURL: modelURL, tokenizerURL: tokenizerURL)
+        availabilityError ?? missingAssets
     }
 
     static var availabilityError: String? {
@@ -25,10 +27,21 @@ final class CoreAITranscriber {
         return nil
     }
 
-    private static func missingAssets(modelURL: URL, tokenizerURL: URL) -> String? {
-        guard ["metadata.json", "main.mlirb", "main.hash"].allSatisfy({
-            CoreAIModelAssets.isPresent(modelURL.appendingPathComponent($0))
-        }) else {
+    private static func hasModelAsset(at url: URL) -> Bool {
+        ["metadata.json", "main.mlirb", "main.hash"].allSatisfy {
+            CoreAIModelAssets.isPresent(url.appendingPathComponent($0))
+        }
+    }
+
+    private static var splitAssets: (encoder: URL, decoder: URL)? {
+        let encoder = splitDirectory.appendingPathComponent("encoder.aimodel")
+        let decoder = splitDirectory.appendingPathComponent("decoder.aimodel")
+        guard hasModelAsset(at: encoder), hasModelAsset(at: decoder) else { return nil }
+        return (encoder, decoder)
+    }
+
+    private static var missingAssets: String? {
+        guard splitAssets != nil || hasModelAsset(at: modelURL) else {
             return "請在模型設定下載 Breeze Core AI 模型"
         }
         guard ["tokenizer.json", "tokenizer_config.json"].allSatisfy({
@@ -40,7 +53,7 @@ final class CoreAITranscriber {
     func transcribe(
         audioURL: URL,
         helperURL: URL? = CoreAITranscriber.helperURL,
-        modelURL: URL = CoreAITranscriber.modelURL,
+        modelURL: URL? = nil,
         completion: @escaping (Result<String, Error>) -> Void
     ) {
         guard let helperURL else {
@@ -54,7 +67,13 @@ final class CoreAITranscriber {
         let child = Process()
         let output = Pipe()
         child.executableURL = helperURL
-        child.arguments = ["--model", modelURL.path, "--audio-path", audioURL.path]
+        let split = modelURL == nil ? Self.splitAssets : nil
+        let model = modelURL ?? split?.decoder ?? Self.modelURL
+        var arguments = ["--model", model.path, "--audio-path", audioURL.path]
+        if let split {
+            arguments += ["--encoder-model", split.encoder.path]
+        }
+        child.arguments = arguments
         child.standardOutput = output
         // The Core AI runtime can emit large volumes of diagnostics on stderr.
         child.standardError = FileHandle.nullDevice

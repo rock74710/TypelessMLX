@@ -1,11 +1,19 @@
 diff --git a/models/whisper/export.py b/models/whisper/export.py
-index 8423daa..c785d13 100644
+index 8423daa..4f78117 100644
 --- a/models/whisper/export.py
 +++ b/models/whisper/export.py
-@@ -28,11 +28,15 @@ from coreai.runtime import AIModelAssetMetadata
+@@ -18,6 +18,7 @@
+ # ///
+ import argparse
+ import shutil
++import tempfile
+ import time
+ from pathlib import Path
+
+@@ -28,11 +29,15 @@ from coreai.runtime import AIModelAssetMetadata
  from coreai_torch import TorchConverter, get_decomp_table
- 
- 
+
+
 +BREEZE_REVISION = "cffe7ccb404d025296a00758d0a33468bec3a9d0"
 +
 +
@@ -18,18 +26,45 @@ index 8423daa..c785d13 100644
              torch_dtype=dtype,
              use_safetensors=True,
          )
-@@ -45,7 +49,7 @@ class WhisperModule(torch.nn.Module):
- 
- 
+@@ -44,8 +49,34 @@ class WhisperModule(torch.nn.Module):
+         return outputs.logits
+
+
++class BreezeEncoder(torch.nn.Module):
++    def __init__(self, encoder):
++        super().__init__()
++        self.encoder = encoder
++
++    def forward(self, input_features):
++        return self.encoder(input_features, return_dict=False)[0]
++
++
++class BreezeDecoder(torch.nn.Module):
++    def __init__(self, decoder, projection):
++        super().__init__()
++        self.decoder = decoder
++        self.projection = projection
++
++    def forward(self, encoder_hidden_states, decoder_input_ids):
++        positions = torch.arange(decoder_input_ids.shape[1])
++        mask = torch.where(positions[None, :] > positions[:, None], -65504.0, 0.0)
++        mask = mask.to(encoder_hidden_states.dtype)[None, None, :, :]
++        hidden_states = self.decoder(
++            input_ids=decoder_input_ids, encoder_hidden_states=encoder_hidden_states,
++            attention_mask=mask, use_cache=False, return_dict=False,
++        )[0]
++        return self.projection(hidden_states[:, -1:, :])
++
++
  def reference_inputs(model_name: str, dtype: torch.dtype) -> dict[str, torch.Tensor]:
 -    processor = transformers.AutoProcessor.from_pretrained(model_name)
 +    processor = transformers.AutoProcessor.from_pretrained(model_name, revision=BREEZE_REVISION)
      # 5 seconds of 16kHz mono audio; the feature extractor pads/trims to 30s.
      dummy_audio = np.random.randn(16000 * 5).astype(np.float32)
      feature = processor.feature_extractor(dummy_audio, sampling_rate=16000)
-@@ -85,11 +89,11 @@ def _save_asset(coreai_program, model_path: Path, overwrite: bool) -> None:
- 
- 
+@@ -85,11 +116,11 @@ def _save_asset(coreai_program, model_path: Path, overwrite: bool) -> None:
+
+
  def _build_aimodel_metadata() -> AIModelAssetMetadata:
 -    # Source: https://huggingface.co/openai/whisper-large-v3
 +    # Source: https://huggingface.co/MediaTek-Research/Breeze-ASR-25
@@ -41,17 +76,62 @@ index 8423daa..c785d13 100644
 +    metadata.model_description = "Breeze-ASR-25 by MediaTek Research, based on Whisper large-v2."
      metadata.creation_date = int(time.time())
      return metadata
- 
-@@ -109,7 +113,7 @@ def create_whisper(
+
+@@ -109,7 +140,7 @@ def create_whisper(
      example_inputs = reference_inputs(model_name, dtype)
- 
+
      example_inputs["decoder_input_ids"] = torch.tensor(
 -        [[50258, 50259, 50360, 50364]], dtype=torch.int32
 +        [[50258, 50260, 50359, 50363]], dtype=torch.int32
      )
      dynamic_shapes = {
          "input_features": {},
-@@ -144,8 +148,8 @@ def main():
+@@ -138,14 +169,53 @@ def create_whisper(
+     print(f"[INFO] Successfully created and saved Core AI model to {model_path}.")
+
+
++def create_split_breeze(output_dir: str, model_name: str) -> None:
++    """Export an encoder and a full-prefix decoder with a one-row logits output."""
++    parent = Path(output_dir)
++    parent.mkdir(parents=True, exist_ok=True)
++    destination = parent / "Breeze-ASR-25_split_float16"
++    if destination.exists():
++        raise FileExistsError(destination)
++
++    dtype = torch.float16
++    model = WhisperModule(model_name, dtype)._model.eval()
++    features = torch.zeros((1, 80, 3000), dtype=dtype)
++    hidden = torch.zeros((1, 1500, model.config.d_model), dtype=dtype)
++    prefix = torch.tensor([[50258, 50260, 50359, 50363]], dtype=torch.int32)
++
++    def save(module, args, shapes, inputs, output, path):
++        with torch.autocast(device_type="cpu", dtype=dtype):
++            exported = torch.export.export(module.eval(), args=args, dynamic_shapes=shapes)
++        exported = exported.run_decompositions(get_decomp_table())
++        program = TorchConverter(mode=TorchConverter.Mode.RELEASE).add_exported_program(
++            exported_program=exported, input_names=inputs, output_names=[output]
++        ).to_coreai()
++        _save_asset(program, path, overwrite=False)
++
++    with tempfile.TemporaryDirectory(prefix=".breeze-export-", dir=parent) as temporary:
++        staging = Path(temporary) / destination.name
++        save(
++            BreezeEncoder(model.model.encoder), (features,), None,
++            ["input_features"], "encoder_hidden_states", staging / "encoder.aimodel",
++        )
++        save(
++            BreezeDecoder(model.model.decoder, model.proj_out), (hidden, prefix),
++            ({}, {1: torch.export.Dim("dec_seq_len", min=2, max=53)}),
++            ["encoder_hidden_states", "decoder_input_ids"], "logits", staging / "decoder.aimodel",
++        )
++        staging.rename(destination)
++    print(f"[INFO] Saved split Breeze assets to {destination}.")
++
++
++
+ def main():
+     parser = argparse.ArgumentParser(
+         description="Create and save a Core AI AIProgram for Whisper."
      )
      parser.add_argument(
          "--model",
@@ -62,49 +142,146 @@ index 8423daa..c785d13 100644
          help="Model variant to convert.",
      )
      parser.add_argument(
+@@ -170,7 +240,16 @@ def main():
+         help="Embed debug information in the exported .aimodel for debugging a conversion. "
+         "Default: off, which embeds minimum debug information and makes the exported asset smaller.",
+     )
++    parser.add_argument(
++        "--split-breeze", action="store_true",
++        help="Export the optional FP16 Breeze encoder and decoder pair.",
++    )
+     args = parser.parse_args()
++    if args.split_breeze:
++        if args.overwrite or args.include_debug_info:
++            parser.error("--split-breeze does not support --overwrite or --include-debug-info")
++        create_split_breeze(args.output_dir or _default_output_dir(), args.model)
++        return
+
+     dtype = {
+         "float16": torch.float16,
 diff --git a/swift/Sources/Tools/speech-recognizer/SpeechRecognizerMain.swift b/swift/Sources/Tools/speech-recognizer/SpeechRecognizerMain.swift
-index a6043d0..6c96efa 100644
+index a6043d0..6ff13bf 100644
 --- a/swift/Sources/Tools/speech-recognizer/SpeechRecognizerMain.swift
 +++ b/swift/Sources/Tools/speech-recognizer/SpeechRecognizerMain.swift
-@@ -322,20 +322,27 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
- 
+@@ -22,6 +22,9 @@ struct SpeechRecognizer: AsyncParsableCommand {
+     @Option(help: "Bundle dir (metadata.json + .aimodel assets) or single .aimodel (legacy)")
+     var model: String?
+
++    @Option(help: "Breeze encoder asset for the split model passed to --model.")
++    var encoderModel: String?
++
+     @Option(help: "Audio file (wav, flac, m4a, …). Omit for latency benchmarking with silence.")
+     var audioPath: String?
+
+@@ -178,6 +181,9 @@ struct SpeechRecognizer: AsyncParsableCommand {
+         let isBundle =
+             !assetExtensions.contains(bundleURL.pathExtension)
+             && FileManager.default.fileExists(atPath: bundleURL.appending(path: "metadata.json").path)
++        if encoderModel != nil, isBundle || stream {
++            throw ValidationError("--encoder-model needs a single Breeze decoder asset.")
++        }
+         if isBundle, stream, let audioPath {
+             try await runStreaming(
+                 bundleURL: bundleURL, audioPath: audioPath, endpointFrames: endpointFrames,
+@@ -200,7 +206,7 @@ struct SpeechRecognizer: AsyncParsableCommand {
+                     "--reset-after-silence-frames applies to a transducer's predictor state; a "
+                         + "single .aimodel is the legacy Whisper layout, which has none.")
+             }
+-            try await runLegacy(model: model, audioPath: audioPath, warmup: warmup)
++            try await runLegacy(model: model, encoderPath: encoderModel, audioPath: audioPath, warmup: warmup)
+         }
+     }
+
+@@ -292,8 +298,8 @@ func runBundle(
+
+ // MARK: - Legacy monolithic model
+
+-func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
+-    print("Format: legacy (monolithic, no KV cache)")
++func runLegacy(model: String, encoderPath: String?, audioPath: String?, warmup: Bool) async throws {
++    print(encoderPath == nil ? "Format: legacy (monolithic, no KV cache)" : "Format: split Breeze")
+
+     let modelURL = URL(fileURLWithPath: model)
+     // TODO: Pinned to CPU because the monolithic f16/f32 Whisper export decodes incorrectly on the
+@@ -315,86 +321,84 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
+     guard let desc = model.functionDescriptor(for: "main")
+     else { throw RuntimeError("No 'main' descriptor in model") }
+
+-    guard case .ndArray(let melNDDesc) = desc.inputDescriptor(of: "input_features"),
+-        case .ndArray(let idsNDDesc) = desc.inputDescriptor(of: "decoder_input_ids"),
++    let audioInput: (name: String, array: NDArray)
++    if let encoderPath {
++        let encoder = try await AIModel(contentsOf: URL(fileURLWithPath: encoderPath), options: options)
++        guard let encoderFn = try encoder.loadFunction(named: "main"),
++            let encoderDesc = encoder.functionDescriptor(for: "main"),
++            case .ndArray(let features) = encoderDesc.inputDescriptor(of: "input_features"),
++            case .ndArray(let hiddenDesc) = encoderDesc.outputDescriptor(of: "encoder_hidden_states")
++        else { throw RuntimeError("Unexpected Breeze encoder descriptors") }
++        let mel = try breezeMelArray(audioPath: audioPath, descriptor: features)
++        var hidden = NDArray(descriptor: hiddenDesc)
++        var output = InferenceFunction.MutableViews()
++        output.insert(&hidden, for: "encoder_hidden_states")
++        _ = try await encoderFn.run(
++            inputs: ["input_features": mel], states: InferenceFunction.MutableViews(),
++            outputViews: consume output)
++        audioInput = ("encoder_hidden_states", hidden)
++    } else {
++        guard case .ndArray(let features) = desc.inputDescriptor(of: "input_features")
++        else { throw RuntimeError("Unexpected Breeze features descriptor") }
++        audioInput = ("input_features", try breezeMelArray(audioPath: audioPath, descriptor: features))
++    }
++
++    guard case .ndArray(let idsNDDesc) = desc.inputDescriptor(of: "decoder_input_ids"),
+         case .ndArray(let logitsDesc) = desc.outputDescriptor(of: "logits")
+     else { throw RuntimeError("Unexpected model descriptors") }
+
      let vocabSize = logitsDesc.shape.last!
-     let isStaticIds = !idsNDDesc.shape.contains(where: { $0 < 0 })
+-    let isStaticIds = !idsNDDesc.shape.contains(where: { $0 < 0 })
 -    if isStaticIds {
 -        print("  ⚠️  decoder_input_ids has static shape — no past context per step")
-+    guard melNDDesc.shape == [1, 80, 3000], !isStaticIds else {
-+        throw RuntimeError("Expected Breeze features and a dynamic decoder")
++    guard idsNDDesc.shape.contains(where: { $0 < 0 }) else {
++        throw RuntimeError("Expected a dynamic Breeze decoder")
      }
--
-+    let melConfig = MelConfig(
-+        sampleRate: 16_000, nFFT: 400, winLength: 400, hopLength: 160,
-+        nMelBins: 80, nFrames: 3_000, preemphasis: nil,
-+        normalization: .whisperLogClip, layout: .channelMajor,
-+        padMode: .reflect, melScale: .slaney, windowPeriodicity: .periodic)
-     var melArray: NDArray
-     if let path = audioPath {
-         let pcm = try MelSpectrogram.loadAndResample(
-             URL(fileURLWithPath: path), targetSampleRate: 16_000)
+
+-    var melArray: NDArray
+-    if let path = audioPath {
+-        let pcm = try MelSpectrogram.loadAndResample(
+-            URL(fileURLWithPath: path), targetSampleRate: 16_000)
 -        let floats = MelSpectrogram.fromPCM(pcm)
 -        melArray = NDArray(descriptor: melNDDesc.resolvingDynamicDimensions([1, 128, 3000]))
-+        guard !pcm.isEmpty, pcm.count <= 480_000 else {
-+            throw RuntimeError("Use a nonempty audio file of at most 30 seconds")
-+        }
-+        let floats = MelSpectrogram.fromPCM(pcm, config: melConfig)
-+        melArray = NDArray(descriptor: melNDDesc.resolvingDynamicDimensions([1, 80, 3000]))
-         fillFloatNDArray(&melArray, with: floats)
-     } else {
+-        fillFloatNDArray(&melArray, with: floats)
+-    } else {
 -        melArray = NDArray(descriptor: melNDDesc.resolvingDynamicDimensions([1, 128, 3000]))
 -        fillFloatNDArray(&melArray, with: [Float](repeating: 0, count: 128 * 3000))
-+        melArray = NDArray(descriptor: melNDDesc.resolvingDynamicDimensions([1, 80, 3000]))
-+        fillFloatNDArray(&melArray, with: [Float](repeating: 0, count: 80 * 3000))
++    func predict(_ tokens: [Int32]) async throws -> Int32 {
++        let seqLen = tokens.count
++        let outputRows = encoderPath == nil ? seqLen : 1
++        var ids = NDArray(descriptor: idsNDDesc.resolvingDynamicDimensions([1, seqLen]))
++        fillNDArray(&ids, as: Int32.self, with: tokens)
++        var logits = NDArray(descriptor: logitsDesc.resolvingDynamicDimensions([1, outputRows, vocabSize]))
++        var output = InferenceFunction.MutableViews()
++        output.insert(&logits, for: "logits")
++        _ = try await fn.run(
++            inputs: [audioInput.name: audioInput.array, "decoder_input_ids": ids],
++            states: InferenceFunction.MutableViews(), outputViews: consume output)
++        let base = (outputRows - 1) * vocabSize
++        return Int32(argmaxFloat(logits, in: base..<(base + vocabSize)))
      }
- 
-     // Warmup
-@@ -350,15 +357,17 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
-             states: InferenceFunction.MutableViews(), outputViews: consume out)
+
+-    // Warmup
+-    do {
+-        var ids = NDArray(descriptor: idsNDDesc.resolvingDynamicDimensions([1, 1]))
+-        fillNDArray(&ids, as: Int32.self, with: [50258])
+-        var lw = NDArray(descriptor: logitsDesc.resolvingDynamicDimensions([1, 1, vocabSize]))
+-        var out = InferenceFunction.MutableViews()
+-        out.insert(&lw, for: "logits")
+-        _ = try await fn.run(
+-            inputs: ["input_features": melArray, "decoder_input_ids": ids],
+-            states: InferenceFunction.MutableViews(), outputViews: consume out)
++    if encoderPath == nil {
++        _ = try await predict([50258])
      }
- 
+
 -    let config = GenerationConfig.whisper
 -    var tokens: [Int32] = config.forcedPrefix
 +    let prefix: [Int32] = [50258, 50260, 50359, 50363]
@@ -112,39 +289,54 @@ index a6043d0..6c96efa 100644
 +    let maxDecodeSteps = 50
 +    var tokens = prefix
      var stepTimesMs: [Double] = []
- 
+
      if warmup {
          print("Warming up…")
 -        var warmupTokens: [Int32] = config.forcedPrefix
 -        while warmupTokens.count - config.forcedPrefix.count < config.maxDecodeSteps {
 -            let inputTokens: [Int32] = isStaticIds ? [warmupTokens.last!] : warmupTokens
+-            let seqLen = inputTokens.count
+-            var ids = NDArray(descriptor: idsNDDesc.resolvingDynamicDimensions([1, seqLen]))
+-            fillNDArray(&ids, as: Int32.self, with: inputTokens)
+-            var la = NDArray(descriptor: logitsDesc.resolvingDynamicDimensions([1, seqLen, vocabSize]))
+-            var out = InferenceFunction.MutableViews()
+-            out.insert(&la, for: "logits")
+-            _ = try await fn.run(
+-                inputs: ["input_features": melArray, "decoder_input_ids": ids],
+-                states: InferenceFunction.MutableViews(), outputViews: consume out)
+-            let base = (seqLen - 1) * vocabSize
+-            let next = Int32(argmaxFloat(la, in: base..<(base + vocabSize)))
 +        var warmupTokens: [Int32] = prefix
 +        while warmupTokens.count - prefix.count < maxDecodeSteps {
-+            let inputTokens: [Int32] = warmupTokens
-             let seqLen = inputTokens.count
-             var ids = NDArray(descriptor: idsNDDesc.resolvingDynamicDimensions([1, seqLen]))
-             fillNDArray(&ids, as: Int32.self, with: inputTokens)
-@@ -371,14 +380,14 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
-             let base = (seqLen - 1) * vocabSize
-             let next = Int32(argmaxFloat(la, in: base..<(base + vocabSize)))
++            let next = try await predict(warmupTokens)
              warmupTokens.append(next)
 -            if next == config.eotToken { break }
 +            if next == endToken { break }
          }
      }
- 
+
      print("\n── Decode ─────────────────────────────────────────────────────────────")
- 
+
 -    while stepTimesMs.count < config.maxDecodeSteps {
 -        let inputTokens: [Int32] = isStaticIds ? [tokens.last!] : tokens
+-        let seqLen = inputTokens.count
+-        var ids = NDArray(descriptor: idsNDDesc.resolvingDynamicDimensions([1, seqLen]))
+-        fillNDArray(&ids, as: Int32.self, with: inputTokens)
+-        var la = NDArray(descriptor: logitsDesc.resolvingDynamicDimensions([1, seqLen, vocabSize]))
+-        var out = InferenceFunction.MutableViews()
+-        out.insert(&la, for: "logits")
+-        let t0 = ContinuousClock.now
+-        _ = try await fn.run(
+-            inputs: ["input_features": melArray, "decoder_input_ids": ids],
+-            states: InferenceFunction.MutableViews(), outputViews: consume out)
+-        let thisStepTime = ContinuousClock.now - t0
+-        stepTimesMs.append(thisStepTime.inMilliseconds)
+-        let base = (seqLen - 1) * vocabSize
+-        let next = Int32(argmaxFloat(la, in: base..<(base + vocabSize)))
 +    while stepTimesMs.count < maxDecodeSteps {
-+        let inputTokens: [Int32] = tokens
-         let seqLen = inputTokens.count
-         var ids = NDArray(descriptor: idsNDDesc.resolvingDynamicDimensions([1, seqLen]))
-         fillNDArray(&ids, as: Int32.self, with: inputTokens)
-@@ -394,7 +403,11 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
-         let base = (seqLen - 1) * vocabSize
-         let next = Int32(argmaxFloat(la, in: base..<(base + vocabSize)))
++        let start = ContinuousClock.now
++        let next = try await predict(tokens)
++        stepTimesMs.append((ContinuousClock.now - start).inMilliseconds)
          tokens.append(next)
 -        if next == config.eotToken { break }
 +        if next == endToken { break }
@@ -153,10 +345,10 @@ index a6043d0..6c96efa 100644
 +    guard tokens.last == endToken else {
 +        throw RuntimeError("Breeze reached the token limit. Use a shorter audio file.")
      }
- 
+
      let avgMs = stepTimesMs.reduce(0, +) / Double(stepTimesMs.count)
-@@ -405,13 +418,14 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
- 
+@@ -405,13 +409,14 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
+
      print("\n── Transcription ──────────────────────────────────────────────────────")
      #if os(macOS)
 -    if let snapshot = huggingFaceCacheSnapshot(forModelName: "openai/whisper-large-v3-turbo"),
@@ -173,3 +365,34 @@ index a6043d0..6c96efa 100644
      }
      #else
      // iOS has no user HF cache to load the Whisper tokenizer from.
+@@ -425,3 +430,30 @@ struct RuntimeError: Error, CustomStringConvertible {
+     let description: String
+     init(_ msg: String) { description = msg }
+ }
++
++private func breezeMelArray(audioPath: String?, descriptor: NDArrayDescriptor) throws -> NDArray {
++    guard descriptor.shape == [1, 80, 3000] else {
++        throw RuntimeError("Expected 80-bin Breeze features")
++    }
++    let melConfig = MelConfig(
++        sampleRate: 16_000, nFFT: 400, winLength: 400, hopLength: 160,
++        nMelBins: 80, nFrames: 3_000, preemphasis: nil,
++        normalization: .whisperLogClip, layout: .channelMajor,
++        padMode: .reflect, melScale: .slaney, windowPeriodicity: .periodic)
++    var melArray: NDArray
++    if let path = audioPath {
++        let pcm = try MelSpectrogram.loadAndResample(
++            URL(fileURLWithPath: path), targetSampleRate: 16_000)
++        guard !pcm.isEmpty, pcm.count <= 480_000 else {
++            throw RuntimeError("Use a nonempty audio file of at most 30 seconds")
++        }
++        let floats = MelSpectrogram.fromPCM(pcm, config: melConfig)
++        melArray = NDArray(descriptor: descriptor.resolvingDynamicDimensions([1, 80, 3000]))
++        fillFloatNDArray(&melArray, with: floats)
++    } else {
++        melArray = NDArray(descriptor: descriptor.resolvingDynamicDimensions([1, 80, 3000]))
++        fillFloatNDArray(&melArray, with: [Float](repeating: 0, count: 80 * 3000))
++    }
++
++    return melArray
++}
