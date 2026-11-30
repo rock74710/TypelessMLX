@@ -8,7 +8,7 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-013 已完成 TypelessMLX 1.1.0 本機升級。A-008 的 LINE 貼上修正仍待擁有者實機確認，見封存紀錄。
+目前工作: A-014 已完成 Python 相依性檢查。A-008 的 LINE 貼上修正仍待擁有者實機確認，見封存紀錄。
 
 已驗證: 1.1.0 已在 /Applications 啟動。已安裝的 Core AI 工具成功辨識中文測試音檔。
 
@@ -214,5 +214,23 @@
 ---
 
 # → 詢問 / A-014 (schsu)
+
++ godev 目前專案還會有需要python的部份嗎？
+
+# → 回覆 / A-014
+
+* _2026-11-30 10:58:15 +0800_
+
+1. 「godev 目前專案還會有需要python的部份嗎？」
+
+   [TypelessMLX 的 Python 相依性](../docs/explain/2026-11-30-python-dependencies.html)。
+
+## 問題（成批 — 每題附建議預設值）
+
+- 無。
+
+---
+
+# → 詢問 / A-015 (schsu)
 
 +
