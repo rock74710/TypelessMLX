@@ -47,8 +47,8 @@ class ModelManager: ObservableObject {
             var sizes: [String: Int64] = [:]
 
             for model in AppState.availableModels {
-                if model.modelType == "macos" {
-                    states[model.id] = .ready
+                if !model.requiresPythonBackend {
+                    states[model.id] = self.readinessState(for: model)
                     sizes[model.id] = 0
                     continue
                 }
@@ -103,11 +103,13 @@ class ModelManager: ObservableObject {
 
     func readinessState(for model: MLXModel) -> ModelReadinessStatus {
         if model.modelType == "macos" { return .ready }
+        if model.modelType == CoreAITranscriber.modelType {
+            return CoreAITranscriber.preparationError.map(ModelReadinessStatus.unavailable) ?? .ready
+        }
         return readinessStates[model.id] ?? .notInstalled
     }
 
     func isReady(for model: MLXModel) -> Bool {
-        if model.modelType == "macos" { return true }
         if case .ready = readinessState(for: model) { return true }
         return false
     }
@@ -125,8 +127,14 @@ class ModelManager: ObservableObject {
         _ model: MLXModel,
         completion: @escaping (Result<String, ModelReadinessError>) -> Void
     ) {
-        if model.modelType == "macos" {
-            DispatchQueue.main.async { completion(.success("")) }
+        if !model.requiresPythonBackend {
+            let result: Result<String, ModelReadinessError>
+            if model.modelType == CoreAITranscriber.modelType, let error = CoreAITranscriber.preparationError {
+                result = .failure(.unavailable(error))
+            } else {
+                result = .success(model.repoOrPath)
+            }
+            DispatchQueue.main.async { completion(result) }
             return
         }
 
@@ -193,7 +201,7 @@ class ModelManager: ObservableObject {
     // MARK: - Download
 
     func download(_ model: MLXModel) {
-        guard model.modelType != "macos" else { return }
+        guard model.requiresPythonBackend else { return }
         guard downloadingModelID == nil else { return }
         prepare(model) { [weak self] result in
             guard let self else { return }

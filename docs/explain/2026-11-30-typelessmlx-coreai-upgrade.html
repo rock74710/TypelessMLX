@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TypelessMLX 1.1.0 的 Core AI 辨識</title>
+<style>
+:root { color-scheme: light dark; font: 17px/1.65 system-ui, sans-serif; }
+body { max-width: 46rem; margin: 3rem auto; padding: 0 1rem; }
+h1, h2 { line-height: 1.25; }
+blockquote { margin-inline: 0; padding-inline-start: 1rem; border-inline-start: .2rem solid; }
+pre { overflow: auto; padding: 1rem; border: 1px solid GrayText; font-size: .85rem; }
+code { overflow-wrap: anywhere; }
+pre code { overflow-wrap: normal; }
+</style>
+</head>
+<body>
+<main>
+<h1>TypelessMLX 1.1.0 的 Core AI 辨識</h1>
+<blockquote>那直接完成</blockquote>
+<p>TypelessMLX 錄音後，將音檔交給 App 內的 Core AI 工具。App 收到文字後，沿用原有文字處理、歷史與貼上流程。</p>
+<h2>使用 Core AI</h2>
+<ol>
+<li>開啟 TypelessMLX 的「設定 → 模型」。</li>
+<li>選擇 <code>breeze-asr-25-coreai</code>。</li>
+<li>使用目前設定的快捷鍵錄製一段中文。</li>
+<li>等待 App 將辨識結果貼到原視窗。</li>
+</ol>
+<p>此選項需要 Apple Silicon 和 macOS 27。辨識由 App 內的工具執行，不需啟動 Python。App 保留升級前的模型選擇。</p>
+<p>每段錄音最長 30 秒。解碼用完 50 個 token 時，App 顯示失敗。若已啟用失敗錄音保留，可從歷史重試。</p>
+<h2>在另一台 Mac 準備模型</h2>
+<p>依原型報告匯出 Breeze 模型。使用 Hugging Face 預設快取，以便工具找到 tokenizer。</p>
+<p>將 <code>Breeze-ASR-25_float16.aimodel</code> 放入 <code>~/.local/share/typelessmlx/coreai-prototype/</code>。模型約 2.9 GiB。</p>
+<p>開始辨識前，在設定頁確認模型狀態為「已就緒」。</p>
+<p><a href="2026-11-30-breeze-core-ai-validation.html">模型匯出與重現步驟</a></p>
+<h2>驗證</h2>
+<ul>
+<li>Swift release 建置與 <code>scripts/test-upgrade.sh</code> 通過。</li>
+<li>測試程式用 App 的 Core AI 轉接程式轉錄中文音檔。結果為「今天台北的天氣很好我們一起去公園散步」。</li>
+<li>測試涵蓋取消、工具失敗，以及 token 用完後停止輸出。</li>
+<li>本次使用測試音檔驗證辨識。實體麥克風、快捷鍵與目標 App 貼上仍待實機連測。</li>
+</ul>
+</main>
+</body>
+</html>

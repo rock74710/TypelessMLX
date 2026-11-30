@@ -7,6 +7,7 @@ APP_NAME="TypelessMLX"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 ENTITLEMENTS="$PROJECT_DIR/TypelessMLX/TypelessMLX.entitlements"
 INSTALL_DIR="/Applications/$APP_NAME.app"
+COREAI_REVISION="5de95c6cd29e5e390fb36d87e13b2396668f7974"
 APP_VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$PROJECT_DIR/TypelessMLX/Info.plist" 2>/dev/null || echo "0.0.0")
 DMG_PATH="$BUILD_DIR/${APP_NAME}-${APP_VERSION}.dmg"
 INSTALL_APP=0
@@ -84,6 +85,23 @@ else
     echo "🔐 Signing identity: $SIGN_IDENTITY"
 fi
 
+# The helper requires macOS 27 and Xcode 27. Keep the existing build on older hosts.
+MACOS_MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
+COREAI_HELPER=""
+if [ "$(uname -m)" = "arm64" ] && [ "$MACOS_MAJOR" -ge 27 ]; then
+    mkdir -p "$PROJECT_DIR/.build"
+    COREAI_SOURCE="$(mktemp -d "$PROJECT_DIR/.build/coreai-helper.XXXXXX")"
+    git clone --depth 1 --branch 1.0.0 https://github.com/apple/coreai-models.git "$COREAI_SOURCE"
+    if [ "$(git -C "$COREAI_SOURCE" rev-parse HEAD)" != "$COREAI_REVISION" ]; then
+        echo "Unexpected revision for the Core AI helper" >&2
+        exit 1
+    fi
+    git -C "$COREAI_SOURCE" apply "$PROJECT_DIR/scripts/coreai/breeze.patch"
+    swift build --package-path "$COREAI_SOURCE" -c release --product speech-recognizer
+    COREAI_BIN_DIR="$(swift build --package-path "$COREAI_SOURCE" -c release --show-bin-path)"
+    COREAI_HELPER="$COREAI_BIN_DIR/speech-recognizer"
+fi
+
 # --- Step 1: Build release binary ---
 echo "🔨 Building release binary..."
 cd "$PROJECT_DIR"
@@ -99,6 +117,19 @@ mkdir -p "$APP_BUNDLE/Contents/Resources"
 
 # Copy executable
 cp ".build/release/TypelessMLX" "$APP_BUNDLE/Contents/MacOS/TypelessMLX"
+
+if [ -n "${COREAI_HELPER:-}" ]; then
+    cp "$COREAI_HELPER" "$APP_BUNDLE/Contents/MacOS/typeless-coreai"
+    COREAI_LICENSES="$APP_BUNDLE/Contents/Resources/licenses/coreai"
+    mkdir -p "$COREAI_LICENSES"
+    cp "$COREAI_SOURCE/LICENSE" "$COREAI_LICENSES/coreai-models.txt"
+    for checkout in "$COREAI_SOURCE/.build/checkouts/"*; do
+        for license in "$checkout"/LICENSE* "$checkout"/NOTICE*; do
+            [ -f "$license" ] || continue
+            cp "$license" "$COREAI_LICENSES/$(basename "$checkout")-$(basename "$license").txt"
+        done
+    done
+fi
 
 # Copy Info.plist
 cp "TypelessMLX/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
@@ -177,6 +208,6 @@ echo "⚠️  首次使用注意事項："
 echo "  1. 授權麥克風存取（系統設定 → 隱私權 → 麥克風）"
 echo "  2. 授權輔助使用（系統設定 → 隱私權 → 輔助使用）"
 echo "  3. 授權輸入監控（系統設定 → 隱私權 → 輸入監控）"
-echo "  4. App 啟動後會自動顯示設定視窗，安裝 Python 環境"
+echo "  4. MLX 模型需要 Python 環境。Core AI 選項需要本機 Breeze 模型"
 echo "  5. Breeze 優先使用本機 8-bit artifact（~1.5GB）；缺少時沿用舊 FP16 或既有 HF repo"
 echo "  6. 完成後預設按 Right Option 開始錄音；可在偏好設定中自訂快捷鍵"

@@ -462,6 +462,7 @@ class WhisperBridge {
         env["PATH"] = (paths + [(env["PATH"] ?? "")]).joined(separator: ":")
         env["HF_HOME"] = NSHomeDirectory() + "/.cache/huggingface"
         env["PYTHONUNBUFFERED"] = "1"
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
         return env
     }
 }

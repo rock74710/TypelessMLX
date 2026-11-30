@@ -126,6 +126,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func checkBackendAndSetup() {
+        guard appState.selectedModel.modelType != CoreAITranscriber.modelType else { return }
         if WhisperBridge.isVenvReady() {
             logInfo("App", "Python venv ready — starting WhisperBridge")
             WhisperBridge.shared.start { [weak self] success in

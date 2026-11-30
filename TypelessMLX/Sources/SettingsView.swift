@@ -362,7 +362,7 @@ struct ModelRow: View {
 
     @ViewBuilder
     private var cacheStatusBadge: some View {
-        if model.isLocal {
+        if model.modelType == "macos" {
             // macOS built-in — always ready, no badge needed
             EmptyView()
         } else if isDownloading {

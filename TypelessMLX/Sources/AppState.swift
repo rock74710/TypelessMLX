@@ -29,7 +29,8 @@ struct MLXModel: Identifiable {
     let repoOrPath: String  // HuggingFace repo or local path (resolved at runtime)
     let description: String
     var isLocal: Bool       // true = local converted model, false = HF repo
-    var modelType: String   // "whisper" | "qwen3"
+    var modelType: String
+    var requiresPythonBackend: Bool { modelType != "macos" && modelType != CoreAITranscriber.modelType }
 }
 
 class AppState: ObservableObject {
@@ -70,7 +71,7 @@ class AppState: ObservableObject {
     /// macOS speech route deliberately does not depend on that process being
     /// installed or running.
     var requiresPythonBackend: Bool {
-        selectedModel.modelType != "macos"
+        selectedModel.requiresPythonBackend
     }
 
     // Settings (persisted via AppStorage)
@@ -133,6 +134,12 @@ class AppState: ObservableObject {
             repoOrPath: "",
             description: "macOS 新語音辨識（26+）／相容模式（不需下載、不需 Python）",
             isLocal: true, modelType: "macos"
+        ),
+        MLXModel(
+            id: "breeze-asr-25-coreai",
+            repoOrPath: CoreAITranscriber.modelURL.path,
+            description: "Breeze-ASR-25 Core AI（macOS 27+，中文，最長 30 秒）",
+            isLocal: true, modelType: CoreAITranscriber.modelType
         ),
         MLXModel(
             id: breezeModelID,
@@ -199,6 +206,7 @@ class AppState: ObservableObject {
             )
             return Self.breezeRemoteRepo
         }
+        if !model.requiresPythonBackend { return model.repoOrPath }
         if model.isLocal {
             if FileManager.default.fileExists(atPath: model.repoOrPath) {
                 return model.repoOrPath

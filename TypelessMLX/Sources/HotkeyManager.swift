@@ -188,7 +188,17 @@ class HotkeyManager {
 
     private func prepareBackend(_ id: UUID, ready: @escaping () -> Void) {
         guard let appState, lifecycle.isCurrent(id), let model = taskModel else { return }
-        if model.modelType == "macos" { ready(); return }
+        if !model.requiresPythonBackend {
+            if model.modelType == CoreAITranscriber.modelType {
+                if let error = CoreAITranscriber.preparationError {
+                    failTask(id, message: error)
+                    return
+                }
+                taskModelPath = CoreAITranscriber.modelURL.path
+            }
+            ready()
+            return
+        }
         appState.setStatus(.preparing)
         if appState.showFloatingOverlay { showOverlay(text: "模型準備中…按 Esc 取消", isRecording: false) }
         // 模型管理器負責下載與驗證；一般辨識逾時從準備完成後才開始。
@@ -279,13 +289,14 @@ class HotkeyManager {
         lifecycle.transition(id, to: .recognizing)
         appState.setStatus(.transcribing)
         if appState.showFloatingOverlay { showOverlay(text: "辨識中…按 Esc 取消", isRecording: false) }
+        let seconds = model.modelType == CoreAITranscriber.modelType ? 300 : 120
         let deadline = DispatchWorkItem { [weak self] in
             guard let self, self.lifecycle.isCurrent(id), self.lifecycle.phase == .recognizing else { return }
-            self.failTask(id, message: "辨識超過 120 秒，可從歷史重試")
             self.stopBackends()
+            self.failTask(id, message: "辨識超過 \(seconds) 秒，可從歷史重試")
         }
         timeout = deadline
-        DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: deadline)
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(seconds), execute: deadline)
         let completion: (Result<String, Error>) -> Void = { [weak self] result in
             DispatchQueue.main.async {
                 guard let self, self.lifecycle.isCurrent(id), self.lifecycle.phase == .recognizing else { return }
@@ -305,6 +316,8 @@ class HotkeyManager {
         if model.modelType == "macos" {
             SpeechStreamer.shared.transcribe(audioURL: audio, language: taskLanguage,
                 contextualStrings: appState.nativeSpeechContextualStrings, completion: completion)
+        } else if model.modelType == CoreAITranscriber.modelType {
+            CoreAITranscriber.shared.transcribe(audioURL: audio, completion: completion)
         } else {
             WhisperBridge.shared.transcribe(audioURL: audio, model: taskModelPath, language: taskLanguage, modelType: model.modelType, completion: completion)
         }
@@ -447,7 +460,8 @@ class HotkeyManager {
     private func stopBackends() {
         SpeechStreamer.shared.cancelStreaming()
         SpeechStreamer.shared.cancelTranscription()
-        if taskModel?.modelType != "macos" {
+        CoreAITranscriber.shared.cancel()
+        if taskModel?.requiresPythonBackend == true {
             WhisperBridge.shared.stopProcess()
             appState?.hasPythonBackend = false
         }

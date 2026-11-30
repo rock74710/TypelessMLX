@@ -63,7 +63,7 @@ index 8423daa..c785d13 100644
      )
      parser.add_argument(
 diff --git a/swift/Sources/Tools/speech-recognizer/SpeechRecognizerMain.swift b/swift/Sources/Tools/speech-recognizer/SpeechRecognizerMain.swift
-index a6043d0..0fc187b 100644
+index a6043d0..6c96efa 100644
 --- a/swift/Sources/Tools/speech-recognizer/SpeechRecognizerMain.swift
 +++ b/swift/Sources/Tools/speech-recognizer/SpeechRecognizerMain.swift
 @@ -322,20 +322,27 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
@@ -142,16 +142,20 @@ index a6043d0..0fc187b 100644
          let seqLen = inputTokens.count
          var ids = NDArray(descriptor: idsNDDesc.resolvingDynamicDimensions([1, seqLen]))
          fillNDArray(&ids, as: Int32.self, with: inputTokens)
-@@ -394,7 +403,7 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
+@@ -394,7 +403,11 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
          let base = (seqLen - 1) * vocabSize
          let next = Int32(argmaxFloat(la, in: base..<(base + vocabSize)))
          tokens.append(next)
 -        if next == config.eotToken { break }
 +        if next == endToken { break }
++    }
++
++    guard tokens.last == endToken else {
++        throw RuntimeError("Breeze reached the token limit. Use a shorter audio file.")
      }
  
      let avgMs = stepTimesMs.reduce(0, +) / Double(stepTimesMs.count)
-@@ -405,13 +414,14 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
+@@ -405,13 +418,14 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
  
      print("\n── Transcription ──────────────────────────────────────────────────────")
      #if os(macOS)
