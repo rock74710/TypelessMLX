@@ -8,9 +8,9 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-015 已移除 MLX 並完成 TypelessCoreAI 打包。A-008 的 LINE 貼上修正仍待擁有者實機確認，見封存紀錄。
+目前工作: A-016 已加入 Breeze Core AI 模型下載。A-008 的 LINE 貼上修正仍待擁有者實機確認，見封存紀錄。
 
-已驗證: TypelessCoreAI App 簽章與 DMG 通過驗證。套件內的 Core AI 工具完成中文辨識。
+已驗證: 下載後的 Breeze 模型完成中文音檔辨識。App 簽章與 DMG 通過驗證。
 
 下一步: 等待新指示。實體錄音、快捷鍵及目標 App 貼上的連測仍開放。
 
@@ -256,5 +256,29 @@
 ---
 
 # → 詢問 / A-016 (schsu)
+
++ 可以改成直接讓使用者下載嗎？
+
+## [RUN-001] 事件 — 2026-11-30 11:27:04 +0800 (A-016)
+
+- 模型設定已加入下載。App 會從固定的 Hugging Face 版本取得缺少的檔案，並驗證 SHA-256。
+
+# → 回覆 / A-016
+
+* _2026-11-30 11:28:44 +0800_
+
+1. 「可以改成直接讓使用者下載嗎？」
+
+   [模型下載步驟](../docs/explain/2026-11-30-typelesscoreai-model-download.html)。新版可在模型設定下載。
+
+   中風險。安裝約 2.9 GiB 的模型與 tokenizer。完整下載使用本機 HTTP 測試，Hugging Face 實測涵蓋補下載。新版 DMG 已建置，GitHub 草稿尚未更新。
+
+## 問題（成批 — 每題附建議預設值）
+
+- 無。
+
+---
+
+# → 詢問 / A-017 (schsu)
 
 +

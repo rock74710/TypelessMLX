@@ -271,6 +271,7 @@ struct PermissionBadge: View {
 
 struct ModelSettingsTab: View {
     @EnvironmentObject var appState: AppState
+    @StateObject private var coreAIModelDownload = CoreAIModelDownload.shared
     @State private var dictionaryTerms: String = DictionaryService.shared.rawTerms
 
     var body: some View {
@@ -281,9 +282,25 @@ struct ModelSettingsTab: View {
                         Text(model.description).tag(model.id)
                     }
                 }
-                if appState.selectedModel.modelType == CoreAITranscriber.modelType,
-                   let error = CoreAITranscriber.preparationError {
-                    Text(error).font(.caption).foregroundColor(.secondary)
+                if appState.selectedModel.modelType == CoreAITranscriber.modelType {
+                    if coreAIModelDownload.downloading {
+                        if coreAIModelDownload.progress > 0 && coreAIModelDownload.progress < 1 {
+                            ProgressView("正在下載模型", value: coreAIModelDownload.progress)
+                        } else {
+                            ProgressView("正在準備模型檔案")
+                        }
+                        Button("取消下載") { coreAIModelDownload.cancel() }
+                    } else if let error = CoreAITranscriber.preparationError {
+                        Text(error).font(.caption).foregroundColor(.secondary)
+                        if CoreAITranscriber.availabilityError == nil {
+                            Button("下載模型（最多約 2.9 GiB）") { coreAIModelDownload.start() }
+                        }
+                    } else {
+                        Text("模型已就緒").font(.caption).foregroundColor(.secondary)
+                    }
+                    if let message = coreAIModelDownload.message, !coreAIModelDownload.downloading {
+                        Text(message).font(.caption).foregroundColor(.secondary)
+                    }
                 }
             }
 

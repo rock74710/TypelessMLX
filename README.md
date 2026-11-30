@@ -23,9 +23,9 @@ App 的建置與聽寫不需要 Python。Breeze-ASR-25 Core AI 的模型匯出�
 
 ### 啟用 Breeze-ASR-25 Core AI
 
-將 `Breeze-ASR-25_float16.aimodel` 放在 `~/.local/share/typelessmlx/coreai-prototype/`。模型約 2.9 GiB。依下方匯出流程備妥 Breeze tokenizer。開啟「偏好設定 → 模型」，選擇 Breeze-ASR-25 Core AI。
+開啟「偏好設定 → 模型」。選擇 **Breeze-ASR-25 Core AI**。按「下載模型」。App 會從 Hugging Face 下載約 2.9 GiB 的模型和 tokenizer，驗證後自動安裝。看到「模型已就緒」後即可使用。
 
-已有模型檔的使用者可沿用原路徑。舊版模型選擇若已移除，App 會在啟動時改用 macOS 原生語音辨識。[模型匯出流程](docs/explain/2026-11-30-breeze-core-ai-validation.html)
+已有模型和 tokenizer 的使用者可直接使用原有檔案。舊版模型選擇若已移除，App 會在啟動時改用 macOS 原生語音辨識。[模型下載頁](https://huggingface.co/schsu/breeze-asr-25-coreai-fp16) · [模型匯出流程](docs/explain/2026-11-30-breeze-core-ai-validation.html)
 
 ## 從原始碼建置
 

@@ -6,7 +6,7 @@ final class CoreAITranscriber {
     static let modelType = "coreai"
     static let modelURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".local/share/typelessmlx/coreai-prototype/Breeze-ASR-25_float16.aimodel")
-    private static let tokenizerURL = FileManager.default.homeDirectoryForCurrentUser
+    static let tokenizerURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".cache/huggingface/hub/models--MediaTek-Research--Breeze-ASR-25/snapshots/cffe7ccb404d025296a00758d0a33468bec3a9d0")
     static var helperURL: URL? { Bundle.main.url(forAuxiliaryExecutable: "typeless-coreai") }
 
@@ -14,23 +14,26 @@ final class CoreAITranscriber {
     private var cancelled = false
 
     static var preparationError: String? {
+        availabilityError ?? missingAssets(modelURL: modelURL, tokenizerURL: tokenizerURL)
+    }
+
+    static var availabilityError: String? {
         guard #available(macOS 27, *) else { return "需要 macOS 27 或更新版本" }
         guard let helperURL, FileManager.default.isExecutableFile(atPath: helperURL.path) else {
             return "此版本未包含 Core AI 語音辨識工具"
         }
-        return missingAssets(modelURL: modelURL, tokenizerURL: tokenizerURL)
+        return nil
     }
 
     private static func missingAssets(modelURL: URL, tokenizerURL: URL) -> String? {
-        let files = FileManager.default
         guard ["metadata.json", "main.mlirb", "main.hash"].allSatisfy({
-            files.isReadableFile(atPath: modelURL.appendingPathComponent($0).path)
+            CoreAIModelAssets.isPresent(modelURL.appendingPathComponent($0))
         }) else {
-            return "請先匯出並安裝 Breeze Core AI 模型"
+            return "請在模型設定下載 Breeze Core AI 模型"
         }
         guard ["tokenizer.json", "tokenizer_config.json"].allSatisfy({
-            files.isReadableFile(atPath: tokenizerURL.appendingPathComponent($0).path)
-        }) else { return "找不到 Breeze Core AI tokenizer，請重新準備模型" }
+            CoreAIModelAssets.isPresent(tokenizerURL.appendingPathComponent($0))
+        }) else { return "找不到 Breeze Core AI tokenizer，請在模型設定下載" }
         return nil
     }
 
