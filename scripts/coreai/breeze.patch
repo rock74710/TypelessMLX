@@ -271,7 +271,7 @@ index 8423daa..2aa54ef 100644
      dtype = {
          "float16": torch.float16,
 diff --git a/swift/Sources/Tools/speech-recognizer/SpeechRecognizerMain.swift b/swift/Sources/Tools/speech-recognizer/SpeechRecognizerMain.swift
-index a6043d0..d0f641e 100644
+index a6043d0..61ed061 100644
 --- a/swift/Sources/Tools/speech-recognizer/SpeechRecognizerMain.swift
 +++ b/swift/Sources/Tools/speech-recognizer/SpeechRecognizerMain.swift
 @@ -22,6 +22,12 @@ struct SpeechRecognizer: AsyncParsableCommand {
@@ -316,13 +316,13 @@ index a6043d0..d0f641e 100644
 
 -// MARK: - Legacy monolithic model
 +// MARK: - Breeze
-
--func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
--    print("Format: legacy (monolithic, no KV cache)")
++
 +private let breezePrefix: [Int32] = [50258, 50260, 50359, 50363]
 +private let breezeEndToken: Int32 = 50257
 +private let breezeMaxDecodeSteps = 50
-+
+
+-func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
+-    print("Format: legacy (monolithic, no KV cache)")
 +func runLegacy(model: String, encoderPath: String?, audioPath: String?, warmup: Bool, worker: Bool) async throws {
 +    print(encoderPath == nil ? "Format: legacy (monolithic, no KV cache)" : "Format: split Breeze")
 
@@ -334,7 +334,7 @@ index a6043d0..d0f641e 100644
      // Detect an existing cached specialization before loading. Only inspects the cache; never
      // specializes. Probed with the same options the load uses: cache entries are keyed by them,
      // so probing `.default` against a non-default load always reports a miss.
-@@ -315,86 +332,107 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
+@@ -315,107 +332,321 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
      guard let desc = model.functionDescriptor(for: "main")
      else { throw RuntimeError("No 'main' descriptor in model") }
 
@@ -363,7 +363,7 @@ index a6043d0..d0f641e 100644
 +        return
 +    }
 +    guard !worker else { throw RuntimeError("Breeze worker requires a cached decoder") }
-+    let audioInput: (name: String, array: NDArray)
++    let makeAudioInput: (ArraySlice<Float>?) async throws -> (name: String, array: NDArray)
 +    if let encoderPath {
 +        let encoder = try await AIModel(contentsOf: URL(fileURLWithPath: encoderPath), options: options)
 +        guard let encoderFn = try encoder.loadFunction(named: "main"),
@@ -371,18 +371,22 @@ index a6043d0..d0f641e 100644
 +            case .ndArray(let features) = encoderDesc.inputDescriptor(of: "input_features"),
 +            case .ndArray(let hiddenDesc) = encoderDesc.outputDescriptor(of: "encoder_hidden_states")
 +        else { throw RuntimeError("Unexpected Breeze encoder descriptors") }
-+        let mel = try breezeMelArray(audioPath: audioPath, descriptor: features)
-+        var hidden = NDArray(descriptor: hiddenDesc)
-+        var output = InferenceFunction.MutableViews()
-+        output.insert(&hidden, for: "encoder_hidden_states")
-+        _ = try await encoderFn.run(
-+            inputs: ["input_features": mel], states: InferenceFunction.MutableViews(),
-+            outputViews: consume output)
-+        audioInput = ("encoder_hidden_states", hidden)
++        makeAudioInput = { pcm in
++            let mel = try breezeMelArray(pcm: pcm, descriptor: features)
++            var hidden = NDArray(descriptor: hiddenDesc)
++            var output = InferenceFunction.MutableViews()
++            output.insert(&hidden, for: "encoder_hidden_states")
++            _ = try await encoderFn.run(
++                inputs: ["input_features": mel], states: InferenceFunction.MutableViews(),
++                outputViews: consume output)
++            return ("encoder_hidden_states", hidden)
++        }
 +    } else {
 +        guard case .ndArray(let features) = desc.inputDescriptor(of: "input_features")
 +        else { throw RuntimeError("Unexpected Breeze features descriptor") }
-+        audioInput = ("input_features", try breezeMelArray(audioPath: audioPath, descriptor: features))
++        makeAudioInput = { pcm in
++            ("input_features", try breezeMelArray(pcm: pcm, descriptor: features))
++        }
 +    }
 +
 +    guard case .ndArray(let idsNDDesc) = desc.inputDescriptor(of: "decoder_input_ids"),
@@ -407,105 +411,68 @@ index a6043d0..d0f641e 100644
 -    } else {
 -        melArray = NDArray(descriptor: melNDDesc.resolvingDynamicDimensions([1, 128, 3000]))
 -        fillFloatNDArray(&melArray, with: [Float](repeating: 0, count: 128 * 3000))
-+    func predict(_ tokens: [Int32]) async throws -> Int32 {
-+        let seqLen = tokens.count
-+        let outputRows = encoderPath == nil ? seqLen : 1
-+        var ids = NDArray(descriptor: idsNDDesc.resolvingDynamicDimensions([1, seqLen]))
-+        fillNDArray(&ids, as: Int32.self, with: tokens)
-+        var logits = NDArray(descriptor: logitsDesc.resolvingDynamicDimensions([1, outputRows, vocabSize]))
-+        var output = InferenceFunction.MutableViews()
-+        output.insert(&logits, for: "logits")
-+        _ = try await fn.run(
-+            inputs: [audioInput.name: audioInput.array, "decoder_input_ids": ids],
-+            states: InferenceFunction.MutableViews(), outputViews: consume output)
-+        let base = (outputRows - 1) * vocabSize
-+        return Int32(argmaxFloat(logits, in: base..<(base + vocabSize)))
-     }
-
--    // Warmup
--    do {
--        var ids = NDArray(descriptor: idsNDDesc.resolvingDynamicDimensions([1, 1]))
--        fillNDArray(&ids, as: Int32.self, with: [50258])
--        var lw = NDArray(descriptor: logitsDesc.resolvingDynamicDimensions([1, 1, vocabSize]))
--        var out = InferenceFunction.MutableViews()
--        out.insert(&lw, for: "logits")
--        _ = try await fn.run(
--            inputs: ["input_features": melArray, "decoder_input_ids": ids],
--            states: InferenceFunction.MutableViews(), outputViews: consume out)
-+    if encoderPath == nil {
-+        _ = try await predict([50258])
-     }
-
--    let config = GenerationConfig.whisper
--    var tokens: [Int32] = config.forcedPrefix
-+    let prefix = breezePrefix
-+    let endToken = breezeEndToken
-+    let maxDecodeSteps = breezeMaxDecodeSteps
-+    var tokens = prefix
-     var stepTimesMs: [Double] = []
-
-     if warmup {
-         print("Warming up…")
--        var warmupTokens: [Int32] = config.forcedPrefix
--        while warmupTokens.count - config.forcedPrefix.count < config.maxDecodeSteps {
--            let inputTokens: [Int32] = isStaticIds ? [warmupTokens.last!] : warmupTokens
--            let seqLen = inputTokens.count
--            var ids = NDArray(descriptor: idsNDDesc.resolvingDynamicDimensions([1, seqLen]))
--            fillNDArray(&ids, as: Int32.self, with: inputTokens)
--            var la = NDArray(descriptor: logitsDesc.resolvingDynamicDimensions([1, seqLen, vocabSize]))
--            var out = InferenceFunction.MutableViews()
--            out.insert(&la, for: "logits")
--            _ = try await fn.run(
--                inputs: ["input_features": melArray, "decoder_input_ids": ids],
--                states: InferenceFunction.MutableViews(), outputViews: consume out)
--            let base = (seqLen - 1) * vocabSize
--            let next = Int32(argmaxFloat(la, in: base..<(base + vocabSize)))
-+        var warmupTokens: [Int32] = prefix
-+        while warmupTokens.count - prefix.count < maxDecodeSteps {
-+            let next = try await predict(warmupTokens)
-             warmupTokens.append(next)
--            if next == config.eotToken { break }
-+            if next == endToken { break }
-         }
-     }
-
-     print("\n── Decode ─────────────────────────────────────────────────────────────")
-
--    while stepTimesMs.count < config.maxDecodeSteps {
--        let inputTokens: [Int32] = isStaticIds ? [tokens.last!] : tokens
--        let seqLen = inputTokens.count
--        var ids = NDArray(descriptor: idsNDDesc.resolvingDynamicDimensions([1, seqLen]))
--        fillNDArray(&ids, as: Int32.self, with: inputTokens)
--        var la = NDArray(descriptor: logitsDesc.resolvingDynamicDimensions([1, seqLen, vocabSize]))
--        var out = InferenceFunction.MutableViews()
--        out.insert(&la, for: "logits")
--        let t0 = ContinuousClock.now
--        _ = try await fn.run(
--            inputs: ["input_features": melArray, "decoder_input_ids": ids],
--            states: InferenceFunction.MutableViews(), outputViews: consume out)
--        let thisStepTime = ContinuousClock.now - t0
--        stepTimesMs.append(thisStepTime.inMilliseconds)
--        let base = (seqLen - 1) * vocabSize
--        let next = Int32(argmaxFloat(la, in: base..<(base + vocabSize)))
-+    while stepTimesMs.count < maxDecodeSteps {
-+        let start = ContinuousClock.now
-+        let next = try await predict(tokens)
-+        stepTimesMs.append((ContinuousClock.now - start).inMilliseconds)
-         tokens.append(next)
--        if next == config.eotToken { break }
-+        if next == endToken { break }
-+    }
++    var needsWarmup = warmup
++    let chunks = try await decodeBreezeRecording(audioPath) { pcm in
++        let audioInput = try await makeAudioInput(pcm)
++        func predict(_ tokens: [Int32]) async throws -> Int32 {
++            let seqLen = tokens.count
++            let outputRows = encoderPath == nil ? seqLen : 1
++            var ids = NDArray(descriptor: idsNDDesc.resolvingDynamicDimensions([1, seqLen]))
++            fillNDArray(&ids, as: Int32.self, with: tokens)
++            var logits = NDArray(descriptor: logitsDesc.resolvingDynamicDimensions([1, outputRows, vocabSize]))
++            var output = InferenceFunction.MutableViews()
++            output.insert(&logits, for: "logits")
++            _ = try await fn.run(
++                inputs: [audioInput.name: audioInput.array, "decoder_input_ids": ids],
++                states: InferenceFunction.MutableViews(), outputViews: consume output)
++            let base = (outputRows - 1) * vocabSize
++            return Int32(argmaxFloat(logits, in: base..<(base + vocabSize)))
++        }
 +
-+    guard tokens.last == endToken else {
-+        throw RuntimeError("Breeze reached the token limit. Use a shorter audio file.")
-     }
-
-     let avgMs = stepTimesMs.reduce(0, +) / Double(stepTimesMs.count)
-@@ -403,19 +441,126 @@ func runLegacy(model: String, audioPath: String?, warmup: Bool) async throws {
-             format: "  steps: %d  latency: %.1f ms/step  speed: %.1f steps/s",
-             stepTimesMs.count, avgMs, 1000 / avgMs))
-
-+    try await printBreezeTranscript(tokens.filter { $0 < endToken }.map { Int($0) })
++        if encoderPath == nil {
++            _ = try await predict([50258])
++        }
++
++        let prefix = breezePrefix
++        let endToken = breezeEndToken
++        let maxDecodeSteps = breezeMaxDecodeSteps
++        var tokens = prefix
++        var stepTimesMs: [Double] = []
++
++        if needsWarmup {
++            needsWarmup = false
++            print("Warming up…")
++            var warmupTokens: [Int32] = prefix
++            while warmupTokens.count - prefix.count < maxDecodeSteps {
++                let next = try await predict(warmupTokens)
++                warmupTokens.append(next)
++                if next == endToken { break }
++            }
++        }
++
++        print("\n── Decode ─────────────────────────────────────────────────────────────")
++
++        while stepTimesMs.count < maxDecodeSteps {
++            let start = ContinuousClock.now
++            let next = try await predict(tokens)
++            stepTimesMs.append((ContinuousClock.now - start).inMilliseconds)
++            tokens.append(next)
++            if next == endToken { break }
++        }
++
++        guard tokens.last == endToken else {
++            throw BreezeDecodeError.tokenLimit
++        }
++
++        let avgMs = stepTimesMs.reduce(0, +) / Double(stepTimesMs.count)
++        print(
++            String(
++                format: "  steps: %d  latency: %.1f ms/step  speed: %.1f steps/s",
++                stepTimesMs.count, avgMs, 1000 / avgMs))
++
++        return tokens.filter { $0 < endToken }.map { Int($0) }
++    }
++    try await printBreezeTranscript(chunks)
 +}
 +
 +private func runCachedBreeze(
@@ -530,8 +497,8 @@ index a6043d0..d0f641e 100644
 +    guard cacheDesc.shape[3] >= positions else {
 +        throw RuntimeError("Cached Breeze cannot decode the supported token count")
 +    }
-+    func decode(_ audioPath: String?, warmOnly: Bool = false) async throws -> [Int] {
-+        let mel = try breezeMelArray(audioPath: audioPath, descriptor: features, frames: frames)
++    func decode(_ pcm: ArraySlice<Float>?, warmOnly: Bool = false) async throws -> [Int] {
++        let mel = try breezeMelArray(pcm: pcm, descriptor: features, frames: frames)
 +        var cross = NDArray(descriptor: crossDesc)
 +        var crossOutput = InferenceFunction.MutableViews()
 +        crossOutput.insert(&cross, for: "cross")
@@ -568,10 +535,20 @@ index a6043d0..d0f641e 100644
 +            if current == endToken { break }
 +            if current < endToken { ids.append(Int(current)) }
 +        }
-+        guard warmOnly || current == endToken else { throw RuntimeError("Cached Breeze reached the token limit") }
++        guard warmOnly || current == endToken else { throw BreezeDecodeError.tokenLimit }
 +        return ids
-+    }
-+
+     }
+
+-    // Warmup
+-    do {
+-        var ids = NDArray(descriptor: idsNDDesc.resolvingDynamicDimensions([1, 1]))
+-        fillNDArray(&ids, as: Int32.self, with: [50258])
+-        var lw = NDArray(descriptor: logitsDesc.resolvingDynamicDimensions([1, 1, vocabSize]))
+-        var out = InferenceFunction.MutableViews()
+-        out.insert(&lw, for: "logits")
+-        _ = try await fn.run(
+-            inputs: ["input_features": melArray, "decoder_input_ids": ids],
+-            states: InferenceFunction.MutableViews(), outputViews: consume out)
 +    if worker {
 +        #if os(macOS)
 +        let tokenizer = try await loadBreezeTokenizer()
@@ -581,7 +558,7 @@ index a6043d0..d0f641e 100644
 +        while let line = readLine() {
 +            do {
 +                let request = try JSONDecoder().decode(BreezeWorkerRequest.self, from: Data(line.utf8))
-+                let ids = try await decode(request.path)
++                let ids = try await decode(try loadBreezePCM(request.path)[...])
 +                let text = tokenizer.decode(tokens: ids).trimmingCharacters(in: .whitespaces)
 +                try writeBreezeResponse(["text": text])
 +            } catch {
@@ -590,15 +567,36 @@ index a6043d0..d0f641e 100644
 +        }
 +        #endif
 +        return
-+    }
-+
-+    if warmup { _ = try await decode(audioPath) }
+     }
+
+-    let config = GenerationConfig.whisper
+-    var tokens: [Int32] = config.forcedPrefix
+-    var stepTimesMs: [Double] = []
++    if warmup { _ = try await decode(nil, warmOnly: true) }
 +    let decodeStart = ContinuousClock.now
-+    let ids = try await decode(audioPath)
++    let chunks = try await decodeBreezeRecording(audioPath) { pcm in try await decode(pcm) }
 +    print("Encoder + decoder: \((ContinuousClock.now - decodeStart).inSeconds)s")
-+    try await printBreezeTranscript(ids)
++    try await printBreezeTranscript(chunks)
 +}
-+
+
+-    if warmup {
+-        print("Warming up…")
+-        var warmupTokens: [Int32] = config.forcedPrefix
+-        while warmupTokens.count - config.forcedPrefix.count < config.maxDecodeSteps {
+-            let inputTokens: [Int32] = isStaticIds ? [warmupTokens.last!] : warmupTokens
+-            let seqLen = inputTokens.count
+-            var ids = NDArray(descriptor: idsNDDesc.resolvingDynamicDimensions([1, seqLen]))
+-            fillNDArray(&ids, as: Int32.self, with: inputTokens)
+-            var la = NDArray(descriptor: logitsDesc.resolvingDynamicDimensions([1, seqLen, vocabSize]))
+-            var out = InferenceFunction.MutableViews()
+-            out.insert(&la, for: "logits")
+-            _ = try await fn.run(
+-                inputs: ["input_features": melArray, "decoder_input_ids": ids],
+-                states: InferenceFunction.MutableViews(), outputViews: consume out)
+-            let base = (seqLen - 1) * vocabSize
+-            let next = Int32(argmaxFloat(la, in: base..<(base + vocabSize)))
+-            warmupTokens.append(next)
+-            if next == config.eotToken { break }
 +private struct BreezeWorkerRequest: Decodable {
 +    let path: String
 +}
@@ -618,7 +616,96 @@ index a6043d0..d0f641e 100644
 +}
 +#endif
 +
-+private func printBreezeTranscript(_ ids: [Int]) async throws {
++private enum BreezeDecodeError: Error {
++    case tokenLimit
++}
++
++private func loadBreezePCM(_ path: String) throws -> [Float] {
++    let pcm = try MelSpectrogram.loadAndResample(URL(fileURLWithPath: path), targetSampleRate: 16_000)
++    guard !pcm.isEmpty else { throw RuntimeError("Use a nonempty audio file") }
++    return pcm
++}
++
++private func decodeBreezeRecording(
++    _ path: String?, decode: (ArraySlice<Float>?) async throws -> [Int]
++) async throws -> [[Int]] {
++    guard let path else { return [try await decode(nil)] }
++    let pcm = try loadBreezePCM(path)
++    let isLong = pcm.count > 480_000
++    var chunks: [[Int]] = []
++
++    func append(_ samples: ArraySlice<Float>, skipSilence: Bool) async throws {
++        if skipSilence, !samples.contains(where: { abs($0) > 0.0001 }) { return }
++        do {
++            chunks.append(try await decode(samples))
++        } catch BreezeDecodeError.tokenLimit where samples.count > 32_000 {
++            let target = samples.startIndex + samples.count / 2
++            let cut = quietBreezeCut(in: samples, near: target)
++            try await append(samples[..<cut], skipSilence: true)
++            try await append(samples[cut...], skipSilence: true)
+         }
+     }
+
+-    print("\n── Decode ─────────────────────────────────────────────────────────────")
++    if !isLong {
++        try await append(pcm[...], skipSilence: false)
++        return chunks
++    }
+
+-    while stepTimesMs.count < config.maxDecodeSteps {
+-        let inputTokens: [Int32] = isStaticIds ? [tokens.last!] : tokens
+-        let seqLen = inputTokens.count
+-        var ids = NDArray(descriptor: idsNDDesc.resolvingDynamicDimensions([1, seqLen]))
+-        fillNDArray(&ids, as: Int32.self, with: inputTokens)
+-        var la = NDArray(descriptor: logitsDesc.resolvingDynamicDimensions([1, seqLen, vocabSize]))
+-        var out = InferenceFunction.MutableViews()
+-        out.insert(&la, for: "logits")
+-        let t0 = ContinuousClock.now
+-        _ = try await fn.run(
+-            inputs: ["input_features": melArray, "decoder_input_ids": ids],
+-            states: InferenceFunction.MutableViews(), outputViews: consume out)
+-        let thisStepTime = ContinuousClock.now - t0
+-        stepTimesMs.append(thisStepTime.inMilliseconds)
+-        let base = (seqLen - 1) * vocabSize
+-        let next = Int32(argmaxFloat(la, in: base..<(base + vocabSize)))
+-        tokens.append(next)
+-        if next == config.eotToken { break }
++    // Aim for seven seconds to leave space for speech tokens. Keep every
++    // sample in one window and prefer a quiet interval near each boundary.
++    var start = 0
++    while start < pcm.count {
++        let end = pcm.count - start <= 128_000
++            ? pcm.count : quietBreezeCut(in: pcm[start...], near: start + 112_000)
++        try await append(pcm[start..<end], skipSilence: true)
++        start = end
+     }
++    return chunks
++}
+
+-    let avgMs = stepTimesMs.reduce(0, +) / Double(stepTimesMs.count)
+-    print(
+-        String(
+-            format: "  steps: %d  latency: %.1f ms/step  speed: %.1f steps/s",
+-            stepTimesMs.count, avgMs, 1000 / avgMs))
++private func quietBreezeCut(in samples: ArraySlice<Float>, near target: Int) -> Int {
++    let interval = 1_600
++    let radius = min(16_000, samples.count / 4)
++    let lower = max(samples.startIndex + interval, target - radius)
++    let upper = min(samples.endIndex - interval, target + radius)
++    var cut = target
++    var lowestEnergy = Float.infinity
++    for offset in stride(from: lower, through: upper, by: interval) {
++        let energy = samples[offset - interval / 2 ..< offset + interval / 2]
++            .reduce(Float.zero) { $0 + $1 * $1 }
++        if energy < lowestEnergy || (energy == lowestEnergy && abs(offset - target) < abs(cut - target)) {
++            lowestEnergy = energy
++            cut = offset
++        }
++    }
++    return cut
++}
+
++private func printBreezeTranscript(_ chunks: [[Int]]) async throws {
      print("\n── Transcription ──────────────────────────────────────────────────────")
      #if os(macOS)
 -    if let snapshot = huggingFaceCacheSnapshot(forModelName: "openai/whisper-large-v3-turbo"),
@@ -628,23 +715,33 @@ index a6043d0..d0f641e 100644
 -        print("  \(tok.decode(tokens: ids).trimmingCharacters(in: .whitespaces))")
 -    } else {
 -        print("  token ids: \(tokens)")
--    }
 +    let tokenizer = try await loadBreezeTokenizer()
-+    print("  \(tokenizer.decode(tokens: ids).trimmingCharacters(in: .whitespaces))")
++    var transcript = ""
++    for ids in chunks {
++        let text = tokenizer.decode(tokens: ids).split(whereSeparator: \.isNewline)
++            .joined(separator: " ").trimmingCharacters(in: .whitespaces)
++        guard let first = text.first else { continue }
++        if let last = transcript.last, last.isASCII, first.isASCII,
++           (last.isLetter || last.isNumber), (first.isLetter || first.isNumber) {
++            transcript.append(" ")
++        }
++        transcript.append(text)
+     }
++    print("  \(transcript)")
      #else
 -    // iOS has no user HF cache to load the Whisper tokenizer from.
 -    print("  token ids: \(tokens)")
-+    print("  token ids: \(ids)")
++    print("  token ids: \(chunks.flatMap { $0 })")
      #endif
  }
 
-@@ -425,3 +570,32 @@ struct RuntimeError: Error, CustomStringConvertible {
+@@ -425,3 +656,30 @@ struct RuntimeError: Error, CustomStringConvertible {
      let description: String
      init(_ msg: String) { description = msg }
  }
 +
 +private func breezeMelArray(
-+    audioPath: String?, descriptor: NDArrayDescriptor, frames: Int = 3_000
++    pcm: ArraySlice<Float>?, descriptor: NDArrayDescriptor, frames: Int = 3_000
 +) throws -> NDArray {
 +    guard descriptor.shape == [1, 80, frames] else {
 +        throw RuntimeError("Expected 80-bin Breeze features")
@@ -655,13 +752,11 @@ index a6043d0..d0f641e 100644
 +        normalization: .whisperLogClip, layout: .channelMajor,
 +        padMode: .reflect, melScale: .slaney, windowPeriodicity: .periodic)
 +    var melArray: NDArray
-+    if let path = audioPath {
-+        let pcm = try MelSpectrogram.loadAndResample(
-+            URL(fileURLWithPath: path), targetSampleRate: 16_000)
++    if let pcm {
 +        guard !pcm.isEmpty, pcm.count <= 160 * frames else {
 +            throw RuntimeError("Use a nonempty audio file of at most \(frames / 100) seconds")
 +        }
-+        let floats = MelSpectrogram.fromPCM(pcm, config: melConfig)
++        let floats = MelSpectrogram.fromPCM(Array(pcm), config: melConfig)
 +        melArray = NDArray(descriptor: descriptor)
 +        fillFloatNDArray(&melArray, with: floats)
 +    } else {

@@ -272,7 +272,8 @@ class HotkeyManager {
         lifecycle.transition(id, to: .recognizing)
         appState.setStatus(.transcribing)
         if appState.showFloatingOverlay { showOverlay(text: "辨識中…按 Esc 取消", isRecording: false) }
-        let seconds = model.modelType == CoreAITranscriber.modelType ? 300 : 120
+        let seconds = model.modelType == CoreAITranscriber.modelType
+            ? CoreAITranscriber.recognitionTimeout(for: audio) : 120
         let deadline = DispatchWorkItem { [weak self] in
             guard let self, self.lifecycle.isCurrent(id), self.lifecycle.phase == .recognizing else { return }
             self.stopBackends()

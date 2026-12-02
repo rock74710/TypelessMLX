@@ -7,7 +7,7 @@ TypelessCoreAI 是 macOS 選單列語音聽寫 App。按下快捷鍵開始錄音
 | 引擎 | 需求 |
 | --- | --- |
 | macOS 原生語音辨識（預設） | macOS 13 以上。macOS 26 以上在語系與系統語音資源可用時會優先使用新 Speech API。 |
-| Breeze-ASR-25 Core AI | Apple Silicon、macOS 27 以上及本機模型檔。支援中文，單段錄音最多 30 秒。 |
+| Breeze-ASR-25 Core AI | Apple Silicon、macOS 27 以上及本機模型檔。支援中文。錄音超過 30 秒時會分段辨識。 |
 
 App 的建置與聽寫不需要 Python。Breeze-ASR-25 Core AI 的模型匯出流程使用 Python。
 
@@ -34,7 +34,7 @@ uv run --python 3.12 --with torch==2.9.0 models/whisper/export.py --split-breeze
   --output-dir "$HOME/.local/share/typelessmlx/coreai-prototype"
 ```
 
-若要試用 GPU 快速模式，在同一命令加上 `--short-window`。App 會將這組模型保持在記憶體內。準備完成後，錄音在 15 秒內會使用 GPU 快速模式。其他錄音會使用 30 秒視窗。請保留一組 30 秒模型供備援。
+若要試用 GPU 快速模式，在同一命令加上 `--short-window`。App 會將這組模型保持在記憶體內。準備完成後，錄音在 15 秒內會使用 GPU 快速模式。其他錄音會使用 30 秒視窗模型。錄音超過 30 秒時，helper 會在較安靜的位置切段，再依序合併文字。請保留一組 30 秒模型供長錄音及備援。
 
 快速模式的資產另佔約 3 GiB。縮短視窗可能改變部分錄音的轉寫文字。若要停用，將 `Breeze-ASR-25_split_kv_15s_float16` 移出模型目錄，再重啟 App。
 

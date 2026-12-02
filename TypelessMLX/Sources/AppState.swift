@@ -89,7 +89,7 @@ class AppState: ObservableObject {
         ),
         SpeechModel(
             id: "breeze-asr-25-coreai",
-            description: "Breeze-ASR-25 Core AI（macOS 27+，中文，最長 30 秒）",
+            description: "Breeze-ASR-25 Core AI（macOS 27+，中文，支援長錄音）",
             modelType: CoreAITranscriber.modelType
         ),
     ]

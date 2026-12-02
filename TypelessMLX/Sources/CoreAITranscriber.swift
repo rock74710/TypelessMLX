@@ -70,6 +70,18 @@ final class CoreAITranscriber {
         return nil
     }
 
+    static func recognitionTimeout(for audioURL: URL) -> Int {
+        // Keep the original allowance for each additional 30 seconds of audio.
+        guard let duration = audioDuration(at: audioURL), duration > 30 else { return 300 }
+        return Int(ceil(duration / 30)) * 300
+    }
+
+    private static func audioDuration(at url: URL) -> TimeInterval? {
+        guard let audio = try? AVAudioFile(forReading: url),
+              audio.length > 0, audio.fileFormat.sampleRate > 0 else { return nil }
+        return Double(audio.length) / audio.fileFormat.sampleRate
+    }
+
     func transcribe(
         audioURL: URL,
         helperURL: URL? = CoreAITranscriber.helperURL,
@@ -85,8 +97,7 @@ final class CoreAITranscriber {
             return
         }
         if modelURL == nil, helperURL == Self.helperURL, let fastWorker, fastWorker.isReady,
-           let audio = try? AVAudioFile(forReading: audioURL),
-           audio.length > 0, Double(audio.length) / audio.fileFormat.sampleRate <= 15 {
+           let duration = Self.audioDuration(at: audioURL), duration <= 15 {
             fastWorker.transcribe(audioURL: audioURL) { result in
                 switch result {
                 case .success:
@@ -131,7 +142,7 @@ final class CoreAITranscriber {
             child.waitUntilExit()
             let result: Result<String, Error>
             if child.terminationStatus != 0 {
-                result = .failure(TranscriptionError("Core AI 無法完成辨識。請試用較短的錄音。狀態碼 \(child.terminationStatus)"))
+                result = .failure(TranscriptionError("Core AI 無法完成辨識。可從歷史重試。狀態碼 \(child.terminationStatus)"))
             } else if let text = Self.transcript(from: data) {
                 result = .success(text)
             } else {
