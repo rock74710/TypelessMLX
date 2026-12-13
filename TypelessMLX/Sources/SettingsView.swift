@@ -309,7 +309,7 @@ struct ModelSettingsTab: View {
                     } else if let error = CoreAITranscriber.preparationError {
                         Text(error).font(.caption).foregroundColor(.secondary)
                         if CoreAITranscriber.availabilityError == nil {
-                            Button("下載模型（最多約 2.9 GiB）") { coreAIModelDownload.start() }
+                            Button("下載模型（最多約 5.8 GiB）") { coreAIModelDownload.start() }
                         }
                     } else {
                         Text("模型已就緒").font(.caption).foregroundColor(.secondary)
