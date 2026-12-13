@@ -43,6 +43,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         HotkeyManager.shared.setup(appState: appState)
         if appState.selectedModel.modelType == CoreAITranscriber.modelType {
             CoreAITranscriber.shared.prewarmFastWorker()
+        } else if appState.selectedModel.modelType == CohereTranscriber.modelType {
+            CohereTranscriber.shared.prewarm()
         }
 
         // Periodically re-check permissions
@@ -58,6 +60,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         logInfo("App", "TypelessCoreAI shutting down")
         HotkeyManager.shared.cancelCurrentTask()
         CoreAITranscriber.shared.stopFastWorker()
+        CohereTranscriber.shared.cancel()
         AudioRecorder.shared.forceReset()
     }
 

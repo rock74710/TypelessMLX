@@ -282,7 +282,23 @@ struct ModelSettingsTab: View {
                         Text(model.description).tag(model.id)
                     }
                 }
+                .onChange(of: appState.selectedModelID) { _ in
+                    guard appState.status == .idle else { return }
+                    if appState.selectedModel.modelType == CohereTranscriber.modelType {
+                        CoreAITranscriber.shared.stopFastWorker()
+                        CohereTranscriber.shared.prewarm()
+                    } else {
+                        CohereTranscriber.shared.cancel()
+                    }
+                }
+                if appState.selectedModel.modelType == CohereTranscriber.modelType {
+                    Text(CohereTranscriber.preparationError ?? "本機模型已備妥，使用 OpenCC s2tw 輸出繁體中文。")
+                        .font(.caption).foregroundColor(.secondary)
+                }
                 if appState.selectedModel.modelType == CoreAITranscriber.modelType {
+                    if CoreAITranscriber.aneAssets != nil {
+                        Text("已設定 Breeze ANE 混合辨識（實驗功能）").font(.caption)
+                    }
                     if coreAIModelDownload.downloading {
                         if coreAIModelDownload.progress > 0 && coreAIModelDownload.progress < 1 {
                             ProgressView("正在下載模型", value: coreAIModelDownload.progress)

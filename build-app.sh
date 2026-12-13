@@ -131,6 +131,8 @@ if [ -n "${COREAI_HELPER:-}" ]; then
     done
 fi
 
+cp "scripts/cohere_worker.py" "$APP_BUNDLE/Contents/Resources/cohere_worker.py"
+
 # Copy Info.plist
 cp "TypelessMLX/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
 

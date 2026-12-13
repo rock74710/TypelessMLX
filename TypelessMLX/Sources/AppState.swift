@@ -92,6 +92,11 @@ class AppState: ObservableObject {
             description: "Breeze-ASR-25 Core AI（macOS 27+，中文，支援長錄音）",
             modelType: CoreAITranscriber.modelType
         ),
+        SpeechModel(
+            id: "cohere-transcribe-2-mlx-8bit",
+            description: "Cohere Transcribe 2B MLX（8-bit，繁體中文）",
+            modelType: CohereTranscriber.modelType
+        ),
     ]
 
     var selectedModel: SpeechModel {

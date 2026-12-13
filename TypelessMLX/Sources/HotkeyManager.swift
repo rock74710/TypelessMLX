@@ -199,6 +199,16 @@ class HotkeyManager {
 
     private func prepareBackend(_ id: UUID, ready: () -> Void) {
         guard lifecycle.isCurrent(id), let model = taskModel else { return }
+        if model.modelType == CohereTranscriber.modelType {
+            if let error = CohereTranscriber.preparationError {
+                failTask(id, message: error)
+                return
+            }
+            CoreAITranscriber.shared.stopFastWorker()
+            CohereTranscriber.shared.prewarm()
+        } else {
+            CohereTranscriber.shared.cancel()
+        }
         if model.modelType == CoreAITranscriber.modelType,
            let error = CoreAITranscriber.preparationError {
             failTask(id, message: error)
@@ -300,6 +310,8 @@ class HotkeyManager {
         if model.modelType == "macos" {
             SpeechStreamer.shared.transcribe(audioURL: audio, language: taskLanguage,
                 contextualStrings: appState.nativeSpeechContextualStrings, completion: completion)
+        } else if model.modelType == CohereTranscriber.modelType {
+            CohereTranscriber.shared.transcribe(audioURL: audio, completion: completion)
         } else {
             CoreAITranscriber.shared.transcribe(audioURL: audio, completion: completion)
         }
@@ -523,6 +535,7 @@ class HotkeyManager {
         SpeechStreamer.shared.cancelStreaming()
         SpeechStreamer.shared.cancelTranscription()
         CoreAITranscriber.shared.cancel()
+        CohereTranscriber.shared.cancel()
     }
     private func logFinalLatency() {
         guard let stopped = taskStopTime, let routed = taskRoutingStartTime else { return }
