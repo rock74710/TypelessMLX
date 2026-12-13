@@ -8,11 +8,11 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-026 已發布 TypelessCoreAI 1.1.0。待回答 Q-026-1（本機 origin 走向）與 Q-026-2（build-app.sh 清理複本）。
+目前工作: A-036 已完成 Cohere MLX 版 App 建置及 Qwen3-ASR-0.6B 混合實測。
 
-已驗證: Release v1.1.0 為 Latest，標籤指向 d0f71e6，DMG 為重建版本。六個測試執行檔與 release 建置通過。輔助使用授權已生效（日誌 20:14:57 貼上成功）。
+已驗證: Cohere 2 已在本機 Core AI 轉錄短句。Breeze Core AI 可接收超過 30 秒的整份音檔，並回傳合併文字。
 
-下一步: 依 Q-026-1、Q-026-2 回答處理 origin 與建置腳本；LINE 再次確認分支仍待實機觸發。
+下一步: ANE 先驗證完整聽寫的速度、準確率、相容性與授權。A-026 的 origin、建置腳本及 LINE 驗證仍待處理。
 
 封存紀錄: .agentflow/devlog.archive.md（A-001 至 A-008）。
 ---
@@ -582,5 +582,211 @@
 ---
 
 # → 詢問 / A-027 (schsu)
+
++ 這邊需要重新上傳去huggface 嗎？
+
++ 我想問目前是在本機是用哪一個？
+
++ godev 移除專案的整份錄音的 30 秒限制，超過30秒使用coreAI，而低於30秒使用ane架構，與claude code 討論是否可行，可行的話，就開始
+
++ 授權接管本筆記本。
+
+## [RUN-001] 事件 — 2026-11-30 20:33:53 +0800 (A-027)
+
+- HF repo `schsu/breeze-asr-25-coreai-fp16` 只有單體模型 `Breeze-ASR-25_float16.aimodel`，最後更新 2026-11-30 03:20。三個拆分模型目錄只在本機，各約 2.9 GB。
+
+- App 下載器 `CoreAIModelDownload.swift:57` 只下載單體模型，不會下載拆分模型。所以別人安裝 1.1.0 之後走慢路徑。
+
+- 本機實際使用的是 `Breeze-ASR-25_split_kv_15s_float16`。常駐 worker 以該目錄的 encoder 與 decoder 啟動；20:14:57 的聽寫 routing=0.664s，走 GPU 快速路徑。
+
+- 選用順序（`CoreAITranscriber.swift:42`、`:54`）：15 秒內走 `split_kv_15s_float16`；其餘走 `split_kv_float16`，再退到 `split_float16`，最後才是單體模型。本機四組都有，單體模型實際未被使用。
+
+- `hf` CLI 已安裝並以 schsu 登入，上傳可行。
+
+## 開放問題
+
+- Q-027-1：見下方回覆的問題區。
+
+## [RUN-002] 事件 — 2026-12-02 14:38:53 +0800 (A-027)
+
+- Claude Code 確認 Core AI 可分段辨識。ANE 原型仍缺完整聽寫驗證。
+
+- 已在 helper 實作長錄音分段、模型重用與解碼重試。短錄音沿用現有路徑。
+
+# → 回覆 / A-027
+
+* _2026-12-02 14:38:53 +0800_
+
+1. 「這邊需要重新上傳去huggface 嗎？」
+
+   本輪長錄音改動可直接使用現有模型檔。
+
+2. 「我想問目前是在本機是用哪一個？」
+
+   短錄音在預熱完成後可使用 15 秒 GPU 模型。長錄音使用本機的 30 秒視窗模型，優先選用鍵值快取版。
+
+3. 「godev 移除專案的整份錄音的 30 秒限制，超過30秒使用coreAI，而低於30秒使用ane架構，與...」
+
+   已實作 Core AI 長錄音。ANE 短錄音路徑仍待完整驗證。[長錄音與 ANE 評估](../docs/explain/2026-12-02-breeze-duration-routing.html)
+
+4. 「授權」
+
+   已接管本筆記本並完成本輪作業。
+
+## 問題
+
+- 無新增問題。Q-026-1、Q-026-2 保留原處。
+
+---
+
+# → 詢問 / A-028 (schsu)
+
++ godev 可以評估一下cohere transcribe2 ，依先可以轉成coreai 之後，再開始評估
+
++ 用cohere transcribe2 要記得配合opencc s2tw，就可以輸出繁體中文
+
++ 那你可以比一下breeze mlx 跟aimodel 這三種嗎？
+
++ Breeze 我本機是aimodel版的
+
+# → 回覆 / A-028
+
+已從本機 Cohere Transcribe 2 MLX 8-bit 權重匯出 FP16 編碼器與解碼器。兩條 Cohere 路徑均套用 OpenCC s2tw。遮罩修正後，兩個先前會加字的測例已通過。
+
+五句合成語音各跑四次。三組正規化後都符合五句。暖機延遲中位數為 Cohere MLX 76 ms、本機 Breeze Core AI 406 ms、Cohere Core AI 14,588 ms。保留 Breeze。若需要降低延遲，可先試 Cohere MLX。
+
+[逐句報告](../docs/explain/2026-12-13-cohere-transcribe-2.html) 記錄限制與版本。測試檔在 .build/cohere28。未更換 App 模型。未測真人與長句。原有筆記和設定已有未提交修改，保留在工作區。
+
+## 問題
+
+無新增問題。保留 Q-026-1、Q-026-2。
+
+---
+
+# → 詢問 / A-029 (schsu)
+
++ cohere transcribe2 還有一個nano 的版本，也可以試一下
+
+# → 回覆 / A-029
+
+Nano 8-bit 權重已通過 SHA-256 核對，並已匯出 Core AI 編碼器與解碼器。兩版都套用 OpenCC s2tw。五句各測四次，另測兩句。Nano MLX 暖機中位數 32.9 ms，Nano Core AI 6,347 ms。兩版均符合四句，且均誤辨「辨識」及額外混合句的「Please」。建議優先試標準版 MLX。
+
+[五組比較與限制](../docs/explain/2026-12-13-cohere-nano.html)。測試檔在 .build/cohere28/nano/。未修改 App。原有設定及筆記修改留在工作區。
+
+## 問題
+
+無新增問題。保留 Q-026-1、Q-026-2。
+
+---
+
+# → 詢問 / A-030 (schsu)
+
++ 刪除nano mlx /core ai 與nano core ai 這幾個
+
+# → 回覆 / A-030
+
+已將 Nano MLX 模型快取、標準版 Cohere Core AI 和 Nano Core AI 移到垃圾桶。共移除七個 .aimodel 及一個模型快取目錄。已核對原路徑。標準版 Cohere MLX、Breeze 與兩份報告均保留。報告中的測試模型路徑已失效。
+
+## 問題
+
+無新增問題。保留 Q-026-1、Q-026-2。
+
+---
+
+# → 詢問 / A-031 (schsu)
+
++ 然後該專案有對breeze ASR 做coreai 最佳化，可以沿用cohere transcribe2 2b 嗎？
+
+# → 回覆 / A-031
+
+可沿用音訊及文字 KV 快取、緩衝區交換和預熱流程。需重寫 Cohere 注意力與模型介面。前次原型關閉快取，每步重算 32 個位置。建議先量測各階段耗時。未重建模型，沒有新效能數據。
+
+[技術分析](../docs/explain/2026-12-13-cohere-2b-coreai-reuse.html)
+
+## 問題
+
+無新增問題。保留 Q-026-1、Q-026-2。
+
+---
+
+# → 詢問 / A-032 (schsu)
+
++ 有使用到ane嗎？
+
+# → 回覆 / A-032
+
+Cohere Core AI 指定 GPU 優先，允許 ANE。Breeze 常駐程序偏好 GPU。先前沒有逐層裝置紀錄，無法確認 ANE 是否參與。[設定與證據](../docs/explain/2026-12-13-ane-usage.html)
+
+## 問題
+
+無新增問題。保留 Q-026-1、Q-026-2。
+
+---
+
+# → 詢問 / A-033 (schsu)
+
++ breeze ASR 不是有用到ane的部份嗎？
+
+# → 回覆 / A-033
+
+更正 A-032。已安裝的 v1.1.1 支援 Breeze 第 16 層 ANE 混合推論。本機資產齊全。12 月 2 日測試確認執行。12 月 13 日的 406 ms 不可當成混合測試成績。[更正報告](../docs/explain/2026-12-13-ane-usage.html)
+
+## 問題
+
+無新增問題。保留 Q-026-1、Q-026-2。
+
+---
+
+# → 詢問 / A-034 (schsu)
+
++ 先完堂KV cache 好了
+
+# → 回覆 / A-034
+
+已在 scripts/coreai/cohere_kv.py 實作提示預填、音訊與文字 KV Cache 及單詞元解碼。保留 s2tw。模型位於 .build/cohere28/kv/。App 與 ANE 未變更。
+
+快取版暖機中位數 12.63 秒，較舊版 14.59 秒減少 13.4%。編碼器中位數 8.54 秒。七個音檔各測四次，28 次原文和繁體結果均與舊版相同。PyTorch 與 Core AI 各通過 27 個位置的首選詞元比對。Ruff 與語法檢查通過。獨立審查工具無法啟動，已由主持端檢查。未測長錄音。
+
+[報告與重跑方式](../docs/explain/2026-12-13-cohere-2b-kv-cache.html)
+
+## 問題
+
+無新增問題。保留 Q-026-1、Q-026-2。
+
+---
+
+# → 詢問 / A-035 (schsu)
+
++ 這樣看起來mlx 好像比coreai 快不少？
+
+# → 回覆 / A-035
+
+Cohere 2B 的 Core AI 快取版延遲約為 MLX 的 166 倍。早期 Breeze 六段測試只差約 20 ms。[比較與限制](../docs/explain/2026-12-13-mlx-coreai-speed.html)
+
+## 問題
+
+無新增問題。保留 Q-026-1、Q-026-2。
+
+---
+
+# → 詢問 / A-036 (schsu)
+
++ 請幫我重新編譯專案，要記得加上cohere 的部份
+
++ 再幫我測一下Qwen ASR 0.7B+ s2tw 看看看coreAI+支援ane 會不會比mlx快
+
+# → 回覆 / A-036
+
+已建置 build/TypelessCoreAI.app 及 build/TypelessCoreAI-1.1.1.dmg，未覆蓋安裝版。Cohere 2B MLX 8-bit 常駐程序使用 s2tw。保留本機 Breeze ANE 工具。Release、六組測試、Swift 呼叫、取消後重啟、簽章和 DMG 驗證通過。獨立審查工具未啟動，主持端已檢查。未測麥克風與貼上。使用現有工作區修改建置，原有未提交內容保留。
+
+官方無 0.7B，採 Qwen3-ASR-0.6B。五句各四次。MLX 72.5 ms，Core AI 與 ANE 混合原型 10,958.3 ms。兩版 s2tw 後均符合五句。已實際使用 ane-native 執行第 18 層前饋與末端投影。未加入 App。[報告](../docs/explain/2026-12-13-qwen-ane-mlx.html)
+
+## 問題
+
+無新增問題。保留 Q-026-1、Q-026-2。
+
+---
+
+# → 詢問 / A-037 (schsu)
 
 +

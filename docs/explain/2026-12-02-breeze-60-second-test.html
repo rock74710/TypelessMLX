@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breeze Core AI 60 秒試跑</title>
+<style>
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+body { max-width: 46rem; margin: 2.5rem auto; padding: 0 1.25rem; line-height: 1.75; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid #758080; padding: .45rem .65rem; text-align: left; }
+blockquote { margin-inline: 0; padding-inline-start: 1rem; border-inline-start: 3px solid #578985; }
+</style>
+<main>
+<h1>Breeze Core AI 60 秒試跑</h1>
+<blockquote>那你幫我改成加一倍的話，試跑會發生什麼事？</blockquote>
+<p><strong>把單次輸入加到 60 秒，模型匯出失敗。把同一份音檔切成兩段各 30 秒，兩段都辨識成功。</strong></p>
+<h2>把單次輸入加倍</h2>
+<p>我在暫存副本把匯出器的音訊特徵幀數從 3,000 改為 6,000。原模型的 30 秒對照測試成功。60 秒版本在 PyTorch 匯出階段遭到拒絕，沒有產生新的 Core AI 模型。</p>
+<p>我再把模型的長度檢查提高到 60 秒。編碼器前端產生 3,000 個時間步，但原始位置權重只有 1,500 個位置。模型無法將兩者相加。<a href="../../scripts/coreai/breeze.patch">原有匯出與辨識程式</a></p>
+<h2>同一份音檔分兩段</h2>
+<p>測試 WAV 長 60 秒。每一半開頭各放一段合成中文語音，其餘補靜音。測試使用已安裝的 TypelessCoreAI 1.1.0 helper 和本機 30 秒模型。</p>
+<table>
+<thead><tr><th scope="col">輸入</th><th scope="col">結果</th></tr></thead>
+<tbody>
+<tr><th scope="row">整段 60 秒</th><td>helper 拒絕，回報上限 30 秒。</td></tr>
+<tr><th scope="row">前 30 秒</th><td>第一段測試今天下午三點開會</td></tr>
+<tr><th scope="row">後 30 秒</th><td>第二段測試 明天早上 9 點出發</td></tr>
+</tbody>
+</table>
+<p>這次確認兩段可由現有模型分別辨識。測試使用合成內容，句子沒有跨越切點。App 自動切段和合併文字仍未實作。試作沒有替換已安裝的 App 或模型。</p>
+<h2>分段對速度的影響</h2>
+<blockquote>速度上會有影響嗎？</blockquote>
+<p>如果錄完才依序辨識，60 秒錄音要跑兩次編碼與解碼。出字時間約為兩段耗時相加，再加上切段與合併文字的時間。</p>
+<p>本次試跑的兩段分別耗時 9.88 秒和 2.64 秒，合計 12.52 秒。每段都另啟 helper，因此數字包含程序啟動和模型準備。兩段耗時差異的原因未單獨量測。這次沒有量測重用模型或錄音途中先辨識的速度。</p>
+<p>若 App 延用既有的短錄音路徑，短錄音可繼續使用原本的 15 秒快速辨識流程。</p>
+</main>
+</html>

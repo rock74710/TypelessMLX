@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Breeze Core AI 的鍵值快取</title>
+<style>
+body{max-width:44rem;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui,sans-serif;color:#172333}
+blockquote{border-left:3px solid #9aaabd;margin-left:0;padding-left:1rem}
+</style>
+<main>
+<h1>Breeze Core AI 的鍵值快取</h1>
+<blockquote>那有辦法做鍵值快取嗎？</blockquote>
+<p>可以做原型。需要重新匯出 Breeze 模型，並修改 Swift 辨識工具。</p>
+<p>現有模型每次接收音訊特徵與完整詞元前綴，只回傳 logits。它沒有對外提供可重用的快取。</p>
+<h2>原型</h2>
+<ol>
+<li>把 Breeze 拆成音訊編碼器與增量解碼器。</li>
+<li>每段錄音只執行一次編碼器。</li>
+<li>讓解碼器接收並更新注意力鍵值快取。</li>
+<li>首輪後，每步只傳新詞元與位置。</li>
+<li>每段錄音都從空白快取開始。</li>
+</ol>
+<h2>驗證</h2>
+<p>先在 CPU 比對測試音檔的詞元，再測總耗時與記憶體。加入不同長度的繁中錄音。</p>
+<p>確認 Core AI 能匯出並執行含狀態的解碼器後，再測 GPU 或 Neural Engine。</p>
+<p>現有單體模型一次解碼約 25 至 28 秒。分拆能減少重複計算，實際速度要等原型測量。</p>
+</main>

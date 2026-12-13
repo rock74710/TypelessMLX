@@ -23,18 +23,18 @@ App 的建置與聽寫不需要 Python。Breeze-ASR-25 Core AI 的模型匯出�
 
 ### 啟用 Breeze-ASR-25 Core AI
 
-開啟「偏好設定 → 模型」。選擇 **Breeze-ASR-25 Core AI**。按「下載模型」。App 會從 Hugging Face 下載約 2.9 GiB 的模型和 tokenizer，驗證後自動安裝。看到「模型已就緒」後即可使用。
+開啟「偏好設定 → 模型」。選擇 **Breeze-ASR-25 Core AI**。按「下載模型」。App 會從 Hugging Face 下載約 5.8 GiB 的模型和 tokenizer，驗證每個檔案的 SHA-256 後自動安裝。看到「模型已就緒」後即可使用。
 
-App 優先使用本機的鍵值快取模型，其次是原有拆分模型。一般下載流程提供單體模型。
+下載內容包含兩組鍵值快取拆分模型：15 秒視窗版供 GPU 快速模式使用，30 秒視窗版供長錄音與備援使用。兩組都已取代舊的單體模型，所以新安裝不再下載單體模型。
 
-如需自行產生鍵值快取模型，請先透過 App 下載 tokenizer。在已套用 `scripts/coreai/breeze.patch` 的 Core AI helper 原始碼目錄執行下列命令。匯出的資產約佔 3 GiB。首次使用需要額外空間來準備模型。
+如需自行匯出模型，請先透過 App 下載 tokenizer。在已套用 `scripts/coreai/breeze.patch` 的 Core AI helper 原始碼目錄執行下列命令。匯出的資產約佔 3 GiB。首次使用需要額外空間來準備模型。
 
 ```sh
 uv run --python 3.12 --with torch==2.9.0 models/whisper/export.py --split-breeze --kv-cache \
   --output-dir "$HOME/.local/share/typelessmlx/coreai-prototype"
 ```
 
-若要試用 GPU 快速模式，在同一命令加上 `--short-window`。App 會將這組模型保持在記憶體內。準備完成後，錄音在 15 秒內會使用 GPU 快速模式。其他錄音會使用 30 秒視窗模型。錄音超過 30 秒時，helper 會在較安靜的位置切段，再依序合併文字。請保留一組 30 秒模型供長錄音及備援。
+自行匯出 GPU 快速模式的模型時，在同一命令加上 `--short-window`。App 會將這組模型保持在記憶體內。準備完成後，錄音在 15 秒內會使用 GPU 快速模式。其他錄音會使用 30 秒視窗模型。錄音超過 30 秒時，helper 會在較安靜的位置切段，再依序合併文字。請保留一組 30 秒模型供長錄音及備援。
 
 快速模式的資產另佔約 3 GiB。縮短視窗可能改變部分錄音的轉寫文字。若要停用，將 `Breeze-ASR-25_split_kv_15s_float16` 移出模型目錄，再重啟 App。
 

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TypelessCoreAI 輔助使用權限</title>
+<style>body{max-width:46rem;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui;color:#172333}td,th{padding:.4rem;text-align:left;border-bottom:1px solid #ccc}</style>
+</head>
+<body><main>
+<h1>TypelessCoreAI 輔助使用權限</h1>
+<table><thead><tr><th>時間</th><th>觀察</th></tr></thead><tbody>
+<tr><td>19:17</td><td>更新後，App 回報缺少輔助使用權限。</td></tr>
+<tr><td>19:20</td><td>新版改用與舊版相同的 Developer ID 簽章，並重新啟動。</td></tr>
+<tr><td>19:20</td><td>App 回報麥克風已授權。輔助使用仍待授權。</td></tr>
+<tr><td>再次檢查</td><td>macOS 已接受新版的 Developer ID 簽章要求。輔助使用仍待授權。</td></tr></tbody></table>
+<h2>對方說了什麼</h2><p>更新後無法加入 macOS 權限。</p>
+<h2>對方提供了什麼</h2><p>本次有文字回報。我查閱了本機 App 日誌及新舊版簽章。</p>
+<h2>我分析看到什麼</h2><p><strong>最重要的發現</strong>　先前更新版的簽章要求與舊版不同。修正後的 App 通過舊版簽章要求的檢查。首次啟動後仍需確認輔助使用授權。</p>
+<h2>我們能做什麼</h2><p>在「系統設定 → 隱私權與安全性 → 輔助使用」開啟 TypelessCoreAI。若清單沒有該 App，按「＋」並選擇 <code>/Applications/TypelessCoreAI.app</code>。</p>
+<p>已用 macOS 的 tccutil 重設 TypelessCoreAI 的輔助使用紀錄，並開啟設定頁。如果重新加入仍失敗，請記下按「開啟」後的畫面或錯誤文字。</p>
+<p>重新加入後，系統日誌仍顯示授權未知。程式原先只打開設定頁。已接上 macOS 的授權請求，並用舊版的簽章要求驗證新版本。</p>
+<p>從 App 選單選「輔助使用：未授權」，讓 App 向 macOS 請求授權。接著在系統提示確認。</p>
+</main></body>
+</html>

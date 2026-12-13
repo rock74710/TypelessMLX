@@ -1,5 +1,5 @@
 {
-  "next_update_date": "2026-12-01",
+  "next_update_date": "2026-12-15",
   "schema-version": 14,
   "switches": {
     "ag-dir": ".agentflow",
@@ -13,7 +13,7 @@
     "omit-run": "off",
     "omit-wip": "off",
     "save-evidence": "off",
-    "saving-mode": "off",
+    "saving-mode": "on",
     "use-lang": "zh-tw"
   },
   "pipeline-roles": {

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TypelessCoreAI 與 ane-native 整合評估</title>
+<style>
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+body { max-width: 50rem; margin: 2.5rem auto; padding: 0 1.25rem; line-height: 1.75; }
+h1, h2 { line-height: 1.3; }
+h2 { margin-top: 2rem; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid #758080; padding: .4rem .6rem; text-align: left; }
+blockquote { margin-inline: 0; padding-inline-start: 1rem; border-inline-start: 3px solid #578985; overflow-wrap: anywhere; }
+li + li { margin-top: .65rem; }
+code { overflow-wrap: anywhere; }
+</style>
+<main>
+<h1>TypelessCoreAI 與 ane-native 整合評估</h1>
+<blockquote>與claude code 討論，是否可以整合 https://github.com/paoloanzn/ane-native 到目前的專案上</blockquote>
+<p>TypelessCoreAI 將錄音交給獨立的 <code>typeless-coreai</code> helper。helper 負責音訊前處理、模型推論和文字解碼。ane-native 提供 Apple Neural Engine（ANE）的張量推論介面。</p>
+<p><strong>技術上可以做驗證，目前不建議納入正式發行。</strong> Claude Code 也建議將評估限於編碼器。現有模型需要重新匯出，完整編碼器超過上游權重上限。私有框架相容性、授權及效能收益也待確認。</p>
+<h2>整合位置</h2>
+<p>若日後驗證，先在獨立 helper 接入 C API。既有 helper 的音訊前處理、tokenizer 與解碼迴圈有機會重用。主程式已有程序啟動、逾時和取消機制。<a href="../../TypelessMLX/Sources/CoreAITranscriber.swift">CoreAITranscriber.swift</a>、<a href="../../build-app.sh">build-app.sh</a></p>
+<p>現有資產含 <code>main.mlirb</code>。ane-native 的匯入介面接收 MIL 文字和 MILBlob v2 權重。可行方案需從 Breeze 原始權重重新匯出，並驗證運算和張量格式。<a href="https://github.com/paoloanzn/ane-native/blob/c05cf9f5ba0221e8b86b169046c006ea36a4e622/docs/api-guide.md">ane-native API 指南</a></p>
+<h2>模型移植的主要限制</h2>
+<ul>
+<li><strong>權重。</strong> 依 Breeze 設定估算，32 層編碼器的注意力與前饋矩陣約 1,200 MiB（FP16）。上游每個推論工作階段最多接收 256 MiB 權重。同精度整體移植需分段，並量測每段之間的資料傳輸。<a href="https://huggingface.co/MediaTek-Research/Breeze-ASR-25/blob/cffe7ccb404d025296a00758d0a33468bec3a9d0/config.json">Breeze 模型設定</a>、<a href="https://github.com/paoloanzn/ane-native/blob/c05cf9f5ba0221e8b86b169046c006ea36a4e622/docs/api-guide.md">ane-native API 指南</a></li>
+<li><strong>編碼器輸出。</strong> 15 秒路徑的 <code>encoder.aimodel</code> 也替所有解碼器層準備交叉注意力的 K/V。現有輸出約 117 MiB（FP16，未計對齊）。若替換整個編碼階段，需重現該輸出或調整解碼介面。上游有同一工作階段內的程序連結。跨工作階段及跨執行環境的零複製仍待驗證。<a href="../../scripts/coreai/breeze.patch">Breeze 匯出與推論程式</a>、<a href="https://github.com/paoloanzn/ane-native/blob/c05cf9f5ba0221e8b86b169046c006ea36a4e622/docs/api-guide.md">ane-native API 指南</a></li>
+<li><strong>系統與發行。</strong> 上游使用私有 <code>AppleNeuralEngine.framework</code>，公布的驗證組合為 M4 和 macOS 26.7.1。本機回報 macOS 27.3。GitHub 發行版仍需驗證簽章、公證和系統更新後的行為。Mac App Store 要求使用公開 API。<a href="https://github.com/paoloanzn/ane-native/tree/c05cf9f5ba0221e8b86b169046c006ea36a4e622">上游版本</a>、<a href="https://developer.apple.com/app-store/review/guidelines/#software-requirements">Apple 審查規範 2.5.1</a></li>
+<li><strong>授權。</strong> 檢查的上游版本未找到授權檔，GitHub API 也未列出授權。納入或散布前，需向上游確認可用的授權。<a href="https://github.com/paoloanzn/ane-native/tree/c05cf9f5ba0221e8b86b169046c006ea36a4e622">上游版本</a>、<a href="https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository">GitHub 授權說明</a></li>
+</ul>
+<h2>最小驗證範圍</h2>
+<ol>
+<li>確認授權後，在目標 Mac 上執行上游範例，驗證框架能載入並完成推論。</li>
+<li>只匯出一個具代表性的 Breeze 編碼器層。以相同 FP16 權重和輸入，比對 Core AI 的輸出及延遲。將資料搬移和編譯時間計入。</li>
+<li>若單層有可量測的收益，再驗證跨段傳輸和完整辨識。以現有預熱的 15 秒 KV worker 為基準。使用相同的繁中與中英混合錄音，比對錄音結束到出字的 P50、P95 延遲及字元錯誤率。另測冷啟動。</li>
+</ol>
+<p>Claude Code 同意先測單層。若編譯失敗、輸出誤差超出預設容許值，或加入預估傳輸後缺乏收益，先停止擴大測試。單層通過也需實測跨段傳輸，才能判斷整體效能。</p>
+<p>此評估查閱了程式及文件，並由 Claude Code 提供技術意見。上游的 MobileNetV2 數據無法回答 Breeze 聽寫是否加速。初次評估以程式與文件為基礎。後續實測見下節。</p>
+<h2>開工後的基準測試</h2>
+<p>測試使用 M4 Pro、macOS 27.3 和已安裝的 TypelessCoreAI 1.1.0。15 秒 KV helper 在 <strong>6.890 秒</strong>後回報就緒。三段合成語音各送出十次。30 次均回傳文字。</p>
+<p>從送出 WAV 路徑到 helper 回傳文字，P50 為 <strong>445.7 ms</strong>，P95 為 <strong>559.2 ms</strong>。此數值只涵蓋 helper。錄音、App 排程、貼上和辨識準確率需要另測。</p>
+<p>重查時，上游仍未列出授權。發行說明提供 CMake 串接範例，授權條款仍待確認。正式發行前仍需確認授權。<a href="https://github.com/paoloanzn/ane-native/releases/tag/v0.1.0-alpha">ane-native 發行說明</a></p>
+<h2>本機試作結果</h2>
+<p>已在 M4 Pro、macOS 27.3（26C5047e）編譯 ane-native。固定版本的 17 項上游測試全部通過。<a href="https://github.com/paoloanzn/ane-native/tree/c05cf9f5ba0221e8b86b169046c006ea36a4e622">上游版本</a></p>
+<p>試作用 Breeze 第 16 個編碼器層的原始權重，轉成 FP16。兩個執行環境都測完整一層，包括注意力、正規化、前饋網路和殘差連接。</p>
+<p>同一個形狀使用相同的固定種子合成輸入。Core AI 設為偏好 GPU。每個組合跑三輪，每輪先預熱兩次，再量測 20 次。計時涵蓋張量寫入、推論與輸出讀回。</p>
+<table>
+<thead><tr><th scope="col">時間步</th><th scope="col">ane-native P50 範圍</th><th scope="col">Core AI P50 範圍</th></tr></thead>
+<tbody>
+<tr><th scope="row">750</th><td>6.09–6.11 ms</td><td>7.96–8.63 ms</td></tr>
+<tr><th scope="row">1,500</th><td>17.60–17.63 ms</td><td>15.91–16.88 ms</td></tr>
+</tbody>
+</table>
+<p>750 步時，ane-native 的單層延遲約低 23–29%。1,500 步時，Core AI 較快。兩組 ane-native 輸出對 FP32 參考的餘弦相似度約 0.99993，最大絕對誤差約 0.013。Core AI 的最大絕對誤差低於 0.00070。</p>
+<p>結果證實這台 Mac 可以用 ane-native 跑 Breeze 的一個完整編碼器層。正式整合仍缺少跨段傳輸、完整辨識、字元錯誤率與發行驗證。單層結果無法推算 App 的出字延遲。</p>
+<p>本機保留匯出和測試程式。App 程式碼及發行包未修改。<a href="../../.build/ane-native-spike/export.py">MIL 匯出</a>、<a href="../../.build/ane-native-spike/export_coreai.py">Core AI 匯出</a>、<a href="../../.build/ane-native-spike/run.cpp">ane-native 測試</a>、<a href="../../.build/ane-native-spike/CoreAIProbe.swift">Core AI 測試</a></p>
+<h2>正式版的推論選擇</h2>
+<blockquote>你跟claude code 會建議整合成ane的嗎？還是讓使用者可以選</blockquote>
+<p>我和 Claude Code 都建議，目前沿用 Core AI，設定頁先維持現有選項。ane-native 可以保留為本機試作。單層在 750 步較快，在 1,500 步較慢。完整聽寫的速度和準確率仍待驗證。</p>
+<p>若短錄音的完整聽寫確認更快，且辨識品質、授權與目標系統相容性通過驗證，優先採用自動選擇。App 可按實測結果為相容機型選擇 ane-native。遇到載入失敗、推論錯誤或逾時，改用 Core AI。手動切換可留在內部測試，方便比較和重現問題。</p>
+<h2>750 與 1,500 時間步</h2>
+<blockquote>這邊指的750與1500是時間還是？</blockquote>
+<p>這兩個數字是編碼器層收到的序列長度。音訊前處理每隔 10 毫秒產生一個特徵幀。編碼器前端把序列長度減半。</p>
+<ul>
+<li>15 秒輸入視窗有 1,500 個音訊特徵幀，對應 750 個編碼器時間步。</li>
+<li>30 秒輸入視窗有 3,000 個音訊特徵幀，對應 1,500 個編碼器時間步。</li>
+</ul>
+<p>單層測試使用這兩種長度的合成張量。表中的毫秒數是跑完一層所花的時間。<a href="../../scripts/coreai/breeze.patch">Breeze 幀數設定</a></p>
+<h2>錄音超過 30 秒時的行為</h2>
+<blockquote>我好奇問個問題，如果現在超過30秒的話會發生什麼事？</blockquote>
+<p>若選用 Breeze Core AI，App 會在你停止錄音後送出整段音訊。Core AI 拒絕超過 30 秒的檔案。App 會提示你試用較短的錄音，並將這次辨識記為失敗。</p>
+<p>目前這條路徑沒有分段辨識，也沒有自動切換到 macOS 原生辨識。若已啟用保留失敗錄音，App 會嘗試保存音檔。從歷史重試會再次送出原檔，仍受相同限制。</p>
+<p>以 31 秒的測試 WAV 實測，本機 helper 回傳狀態碼 1，並指出上限為 30 秒。<a href="../../TypelessMLX/Sources/HotkeyManager.swift">App 路由與失敗處理</a>、<a href="../../scripts/coreai/breeze.patch">Breeze 音訊長度檢查</a></p>
+<h2>當初為什麼採用 30 秒</h2>
+<blockquote>我問一下當初為什麼設計30秒</blockquote>
+<p>Breeze 沿用 Whisper 的 30 秒輸入視窗。原始模型設定以 16 kHz 取樣，30 秒對應 480,000 個取樣和 3,000 個特徵幀。<a href="https://huggingface.co/MediaTek-Research/Breeze-ASR-25/blob/cffe7ccb404d025296a00758d0a33468bec3a9d0/preprocessor_config.json">Breeze 前處理設定</a></p>
+<p>11 月 29 日的第一版原型改寫 Apple 的 Whisper 範例。輸入的特徵頻帶從 128 改為 80，仍保留 3,000 幀。helper 每次只送一個視窗，因此程式拒絕超出 480,000 個取樣的音檔。<a href="2026-11-29-core-ai-prototype.html">最早的原型紀錄</a></p>
+<p>30 秒是每次模型推論的輸入視窗。長錄音可以由上層拆成多個視窗，再合併結果。Whisper 的長音檔辨識已採用滑動視窗。<a href="https://github.com/openai/whisper/blob/main/README.md#python-usage">Whisper 長音檔處理</a></p>
+</main>
+</html>

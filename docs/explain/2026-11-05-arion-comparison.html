@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TypelessMLX 可以向 Arion 學什麼</title>
+<style>body{font:17px/1.75 system-ui,sans-serif;color:#203047;background:#f5f7fa;margin:0}main{max-width:1050px;margin:auto;padding:36px 24px}h1,h2,h3{line-height:1.35;color:#10243a}section,.lead{background:white;border:1px solid #dbe2ea;border-radius:12px;padding:22px;margin:20px 0}table{border-collapse:collapse;width:100%;font-size:15px}td,th{padding:10px;border:1px solid #dbe2ea;text-align:left;vertical-align:top}th{background:#eaf1f8}a{color:#075baf;overflow-wrap:anywhere}code{font-size:.9em;background:#edf1f5;padding:2px 4px}.tag{color:#075b6a;font-weight:700}small{color:#536579}li{margin:7px 0}@media(max-width:650px){main{padding:18px 12px}section{padding:16px}table{font-size:13px}}</style>
+<main>
+<h1>TypelessMLX 可以向 Arion 學什麼</h1>
+<p>調查日期：2026-11-05。範圍：原始碼與文件比較。未執行兩個 App 的實機對照。</p>
+<div class="lead"><strong>結論：先學輸出可靠性，再學個人化。</strong><p>最先處理貼上目標與剪貼簿保護。其次補齊模型完整性與整合測試。修正學習可以分階段加入。暫時不需要更換 Swift 架構或預設引擎。</p></div>
+<h2>調查時間軸</h2>
+<table><tr><th>時間</th><th>材料與動作</th><th>結果</th></tr>
+<tr><td>本次調查</td><td>開啟 Arion GitHub，下載原始碼。</td><td>固定快照 <code>3b1acc15ce251014ba720ee333c3cd74a75ea49b</code>。</td></tr>
+<tr><td>本次調查</td><td>另一位研究者讀取本地程式與測試。</td><td>本地 HEAD：<code>6c64a5f3df39703f1bf81a999b2c1a5b6fe4dec4</code>，另含工作目錄變更。</td></tr>
+<tr><td>本次調查</td><td>比較程式、設計決策與驗收限制。</td><td>形成六項建議。另交 QC 審查。</td></tr></table>
+<p>目前沒有等待外部資料。辨識品質與實際延遲仍需後續量測。</p>
+<h2>先確認本地已有什麼</h2>
+<p>目前預設引擎是 macOS Speech。舊專案說明仍寫 Breeze 預設。應以目前程式為準。</p>
+<table><tr><th>已有能力</th><th>本地證據</th></tr>
+<tr><td>macOS 26 新 API 與舊辨識器回退</td><td>AppState.swift:88；SpeechStreamer.swift:205</td></tr>
+<tr><td>即時預覽、自訂快捷鍵、hold／toggle</td><td>HotkeyManager.swift:193；AppState.swift:97、113</td></tr>
+<tr><td>人工字典、原生 context、Whisper prompt</td><td>DictionaryService.swift:24；AppState.swift:176；WhisperBridge.swift:326</td></tr>
+<tr><td>本地歷史、Apple 本機文字整理</td><td>AppState.swift:274；TextRefiner.swift:16</td></tr>
+<tr><td>下載、取消、刪除、Breeze 8-bit</td><td>ModelManager.swift:48、124、135、147</td></tr>
+<tr><td>四個 Swift 測試目標、延遲日誌、量化比較</td><td>Package.swift:45；HotkeyManager.swift:298；benchmarks/breeze_quant/README.md:116</td></tr></table>
+<p>因此，不應把以上能力列成 Arion 才有的功能。</p>
+<section><h2>1．最高優先：保護貼上目標與剪貼簿</h2>
+<h3>對方說了什麼</h3><p>Arion 強調安全輸入目標、一次貼上，以及受控的剪貼簿還原。</p>
+<h3>對方提供了什麼</h3><p>提供可讀的 Go／Objective-C 原始碼與原生貼上測試。</p><p><a href="https://github.com/AstraFoundry/Arion/blob/3b1acc15ce251014ba720ee333c3cd74a75ea49b/apps/desktop/infrastructure/macos/paste.go#L70">paste.go:70</a>；<a href="https://github.com/AstraFoundry/Arion/blob/3b1acc15ce251014ba720ee333c3cd74a75ea49b/apps/desktop/infrastructure/macos/paste.m#L100">paste.m:100–165</a>。</p>
+<h3>我分析看到什麼</h3><p><strong>最重要的發現：</strong>本地會在兩秒後還原舊剪貼簿。期間若使用者複製新內容，新內容可能被覆蓋。</p><p>本地 TextPaster.swift:38 沒有檢查 changeCount。第 90–92 行送出 Cmd+V 後，直接回傳成功。</p><p>Arion 會核對剪貼簿版本與標記。它也會重查程序、焦點、選取範圍及安全輸入狀態。送出事件後不重試。</p><p>這些檢查仍不能證明目標程式已接收文字。Arion 文件也保留此限制。</p>
+<h3>我們能做什麼</h3><p class="tag">P0：先處理。</p><ol><li>開始錄音時，記錄輸入目標。</li><li>貼上前，重查焦點與安全輸入狀態。</li><li>剪貼簿仍屬於本次操作時，才還原快照。</li><li>將結果分成已送出、僅複製、已取消與失敗。</li><li>送出貼上事件後，不自動再次貼上。</li></ol><p>驗收：辨識期間切換視窗，不得誤貼。兩秒內複製新內容，內容必須保留。密碼欄位不得自動輸入。</p><p>實作前應確認：目標改變時，保留在歷史，還是顯示手動複製？這不影響先補剪貼簿版本保護。</p></section>
+<section><h2>2．高優先：擴充既有測試與驗收紀錄</h2>
+<h3>對方說了什麼</h3><p>Arion 將編譯、原生測試、實機驗收與未完成項目分開記錄。</p>
+<h3>對方提供了什麼</h3><p><a href="https://github.com/AstraFoundry/Arion/blob/3b1acc15ce251014ba720ee333c3cd74a75ea49b/apps/desktop/e2e/paste_darwin_test.go">貼上測試</a>、<a href="https://github.com/AstraFoundry/Arion/blob/3b1acc15ce251014ba720ee333c3cd74a75ea49b/apps/desktop/e2e/fullscreen_darwin_test.go">全螢幕測試</a>、<a href="https://github.com/AstraFoundry/Arion/blob/3b1acc15ce251014ba720ee333c3cd74a75ea49b/docs/operations/release-status.md">發布狀態</a>與 CI 工作流程。</p>
+<h3>我分析看到什麼</h3><p>本地已有低階測試與真實語音比較。17 個真實樣本屬小型比較。不能當成完整品質結論。</p><p>目前缺少貼上競態、Python 當機、回退僅完成一次等整合驗證。</p><p>Arion 也不是全部驗收完成。新版 macOS speech.cpp 的實際辨識與延遲驗收仍列為未完成。</p>
+<h3>我們能做什麼</h3><p class="tag">P0：與貼上修正一起建立。</p><p>使用獨立剪貼簿與自有測試編輯器。測試焦點變更、重複回呼、取消及程序中斷。</p><p>增加繁中、中英混語、專有名詞、靜音及長句音檔。沿用既有 benchmark 目錄。</p><p>記錄字元錯誤率、首段延遲、放鍵至完成時間、記憶體與失敗率。先建立基準，再設定門檻。</p><p>補資料：實際使用的編輯器清單。暫不需要移植 Arion 的整套 CI 工具鏈。</p></section>
+<section><h2>3．中高優先：區分有快取與模型可用</h2>
+<h3>對方說了什麼</h3><p>Arion 使用固定模型目錄與雜湊驗證。</p>
+<h3>對方提供了什麼</h3><p><a href="https://github.com/AstraFoundry/Arion/blob/3b1acc15ce251014ba720ee333c3cd74a75ea49b/apps/desktop/infrastructure/provision/provision.go#L138">provision.go:138</a> 檢查封裝與個別檔案。檢查包括 SHA-256 與大小。</p>
+<h3>我分析看到什麼</h3><p>本地 ModelManager.swift:32 用快取大小判定已快取。第 66 行下載未指定 revision。</p><p>部分下載也可能留下 blob。本地介面尚未證明模型完整可載入。</p><p>這是 App 層的狀態缺口。不能因此宣稱 Hugging Face 本身完全沒有校驗。</p>
+<h3>我們能做什麼</h3><p class="tag">P1：沿用現有下載管理器。</p><p>加入下載中、驗證中、可用與損壞狀態。固定遠端 revision。記錄必要檔案、大小與可信雜湊。</p><p>Breeze 轉換模型另記錄來源與轉換設定。載入驗證成功後，才標記可用。</p><p>驗收：中斷下載或刪除權重檔後，不得顯示可用。</p></section>
+<section><h2>4．中優先：從人工字典走向修正學習</h2>
+<h3>對方說了什麼</h3><p>Arion 可學習使用者對已插入文字的修正。</p>
+<h3>對方提供了什麼</h3><p><a href="https://github.com/AstraFoundry/Arion/blob/3b1acc15ce251014ba720ee333c3cd74a75ea49b/docs/decisions/014-edit-learning.md">ADR 014</a> 定義有限時間、有限文字範圍、排除條件、撤銷與到期。另有 domain/learning.go 與原生測試。</p>
+<h3>我分析看到什麼</h3><p>本地已有人工詞彙。Whisper prompt 最多取 40 詞，總長最多 600 字元。</p><p>尚未看到錯詞對照、修正來源、撤銷與自動學習流程。</p><p>Arion 的學習有條件限制。它無法讀取所有編輯器，也不涵蓋全部輸入法情境。舊有重複句測試改善，不能推廣成一般準確率提升。</p>
+<h3>我們能做什麼</h3><p class="tag">P1：先做可控版本。</p><p>先讓歷史結果建立「錯詞 → 正詞」。保留完整詞邊界。避免連鎖替換。加入刪除與撤銷。</p><p>之後再評估自動讀取已插入的範圍。只處理本次輸入，並排除安全欄位。</p><p>待確認：使用者是否需要自動學習。此選項不應阻擋人工錯詞對照。</p></section>
+<section><h2>5．中優先：保留結束後整理，補齊結果邊界</h2>
+<h3>對方說了什麼</h3><p>Arion 錄音期間只顯示辨識文字。結束後才執行一次整理。</p>
+<h3>對方提供了什麼</h3><p><a href="https://github.com/AstraFoundry/Arion/blob/3b1acc15ce251014ba720ee333c3cd74a75ea49b/docs/decisions/023-final-only-polishing.md">ADR 023</a>；<a href="https://github.com/AstraFoundry/Arion/blob/3b1acc15ce251014ba720ee333c3cd74a75ea49b/packages/core/domain/rewrite.go#L92">ValidateRewriteDelivery</a>；application/live.go:332。</p>
+<h3>我分析看到什麼</h3><p>本地已在結束後整理。不需要再新增相同流程。</p><p>TextRefiner.swift:36–44 只在例外或空白時保留原文。尚未看到明確整理逾時與輸出結構驗證。</p><p>Arion 生產檢查只涵蓋截斷、空白、編碼與控制標記。較嚴格的語意代理檢查只保留給歷史評測。</p><p>因此，不能宣稱 Arion 能保證數字、否定或語意不變。</p>
+<h3>我們能做什麼</h3><p class="tag">P1：增強既有功能。</p><p>分開保存辨識原文與整理結果。設定總等待上限。遇到無效結果時保留原文。</p><p>本地提示詞只要求加標點。可測試移除標點與空白後，詞彙是否保持不變。</p><p>上述詞彙檢查是本專案建議，並非 Arion 已採用的生產保證。</p></section>
+<section><h2>6．低優先：以共同音檔評估新引擎</h2>
+<h3>對方說了什麼</h3><p>Arion 使用 Qwen3-ASR 1.7B、speech.cpp、Q8_0 與 Metal。</p>
+<h3>對方提供了什麼</h3><p><a href="https://github.com/AstraFoundry/Arion/blob/3b1acc15ce251014ba720ee333c3cd74a75ea49b/docs/decisions/020-native-qwen-asr.md">ADR 020</a>、模型目錄與發布狀態。</p>
+<h3>我分析看到什麼</h3><p>它提供另一條本機辨識路線。但現有證據不能證明它比 macOS Speech 或 Breeze 更適合台灣中文。</p><p>本地已有多引擎與 8-bit 比較。新增引擎會增加封裝、記憶體及維護成本。</p>
+<h3>我們能做什麼</h3><p class="tag">P2：先評測，不先替換。</p><p>使用相同音檔與硬體。比較繁體字、專名、中英切換、延遲及資源使用。</p><p>明確優於現有選項後，再評估可選後端。暫不改預設。</p></section>
+<h2>不建議直接照搬</h2><p>Go／MyGo 重寫、Windows 支援、拼音輸入法、帳號同步與雲端供應商，都會擴大目前範圍。</p><p>簽署更新適合將來廣泛發布時處理。現階段先提高每次聽寫的成功率。</p><p>Arion 標示 AGPL-3.0。此報告建議學習設計，再依 Swift 架構實作。若要複製程式，須另行確認授權相容性。</p>
+<h2>補查：氣音／小聲輸入是否有實作？</h2>
+<p>有低音量輸入支援。已確認的機制是軟體增益。尚未找到獨立的氣音辨識模型或模式。</p>
+<h3>對方說了什麼</h3><p>README 與發布文章說明，可調整輸入增益，支援辦公室小聲口述。這些文字沒有保證純氣音的辨識率。</p>
+<h3>對方提供了什麼</h3><p><a href="https://github.com/AstraFoundry/Arion/blob/3b1acc15ce251014ba720ee333c3cd74a75ea49b/apps/desktop/ui/features/microphone/microphone.go#L35">設定滑桿</a>、<a href="https://github.com/AstraFoundry/Arion/blob/3b1acc15ce251014ba720ee333c3cd74a75ea49b/packages/core/application/gain.go#L16">增益換算</a>、<a href="https://github.com/AstraFoundry/Arion/blob/3b1acc15ce251014ba720ee333c3cd74a75ea49b/apps/desktop/infrastructure/audio/capture.go#L177">實際音訊處理</a>與偏好測試。</p>
+<h3>我分析看到什麼</h3><p>設定範圍為 −6 至 +12 dB。每格 3 dB，預設 0 dB。+12 dB 約將音訊振幅乘以 3.98。</p><p>capture.go:183 確實將每個音訊樣本乘上增益，再限制在 −1 至 +1。第 185 行把處理結果交給後續辨識。</p><p>bootstrap/app.go:230 在啟動時套用設定。actions.go:153–154 在設定改變時立即套用。這不是只有介面。</p><p>已查路徑沒有專用氣音模型、氣音自動偵測或氣音準確率評測。未確認使用者看到的宣傳原文。</p><p>技術推論：增益會同時放大背景雜音。它不能單獨證明純氣音辨識改善。純氣音與單純小聲說話也不完全相同。</p>
+<h3>我們能做什麼</h3><p>可先加入手動增益與音量指示。之後使用小聲及純氣音錄音，分別比較原始音訊與增益音訊。</p><p>需要補的材料是氣音宣傳頁面與實際音檔。暫不以「專用氣音辨識」描述這項功能。</p>
+<h2>額外本地發現</h2><p>HotkeyManager.swift:300 在判斷結果前刪除錄音。辨識失敗後難以重試。</p><p>可考慮失敗時短暫保留錄音，提供重試與清除。這是本地分析建議，不是已證實的 Arion 優勢。</p>
+<h2>依據與推測</h2><table><tr><th>已驗證</th><th>推論或待驗證</th></tr><tr><td>Arion 有貼上目標與剪貼簿所有權檢查。</td><td>可降低本地誤貼與剪貼簿覆蓋風險。仍需實機驗收。</td></tr><tr><td>本地已有字典、預覽、測試與量化評測。</td><td>擴充現有架構的成本應低於整體重寫。</td></tr><tr><td>Arion 有修正學習設計與測試。</td><td>對本專案使用者的長期準確率效益未知。</td></tr><tr><td>Arion 使用不同本機語音引擎。</td><td>繁中準確率、效能與耗電優勢尚未證明。</td></tr></table>
+<h2>建議執行次序</h2><p>第一批：貼上保護與隔離測試。第二批：模型就緒狀態與失敗救援。第三批：錯詞對照與整理驗證。最後才比較新引擎。</p>
+<h2>查核範圍與材料</h2><p>方法：GitHub 頁面查閱、固定 commit 淺層下載、逐檔讀取、行號比對，以及獨立本地研究與 QC。</p><p>未編譯 Arion，未操作 App，未重跑語音 benchmark。未修改現有產品程式。使用者既有工作目錄變更保留。</p><p>本地來源根目錄：<code>/Users/schsu/Documents/Projects/speech/typelessmlx</code>。Arion 暫存：<code>/tmp/typelessmlx-arion-review</code>。</p>
+<p id="review">獨立 QC：9.2／10，通過。已納入預設引擎、既有測試與證據界線等修正。Arion 送出貼上後標記 Outcome=Unknown，表示目標是否接受仍未知。ADR 014 的部分政策已由 ADR 043 修訂；本報告僅借鏡有限範圍比較與撤銷設計。</p>
+</main></html>

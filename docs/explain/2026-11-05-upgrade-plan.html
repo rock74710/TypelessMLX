@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TypelessMLX 改版計畫</title>
+<style>body{margin:0;background:#f3f6fa;color:#203047;font:17px/1.75 system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:32px 24px}h1,h2,h3{line-height:1.35;color:#132b46}section,.lead{background:#fff;border:1px solid #d9e2eb;border-radius:12px;padding:22px;margin:20px 0}table{border-collapse:collapse;width:100%;font-size:15px}td,th{padding:10px;border:1px solid #d9e2eb;text-align:left;vertical-align:top}th{background:#e8f0f8}a{color:#075ca8}code{background:#edf1f5;padding:2px 4px;font-size:.9em}.priority{font-weight:bold;color:#08676a}li{margin:7px 0}@media(max-width:700px){main{padding:18px 12px}section{padding:16px}table{font-size:13px}}</style>
+<main><h1>TypelessMLX 改版計畫</h1><p>2026-11-05｜規劃文件｜本次不修改產品程式</p>
+<div class="lead"><strong>建議分成兩次交付：先可靠輸入，再改善小聲輸入與個人詞彙。</strong><p>保留 Swift、macOS 與目前引擎選擇。沿用預覽、字典、歷史及測試。新增能力必須通過明確驗收。</p></div>
+<h2>產品目標</h2><ol><li>貼上不得覆蓋使用者新複製的內容。</li><li>切換視窗後，不得自動誤貼。</li><li>辨識失敗時，提供清楚的救援方式。</li><li>小聲輸入提供可調增益與實測結果。</li><li>個人詞彙修正可查看、刪除與撤銷。</li></ol>
+<p>「純氣音辨識改善」列為實驗目標。沒有音檔證據前，不作產品保證。</p>
+<h2>交付順序</h2><table><tr><th>階段</th><th>交付</th><th>工程估算</th><th>完成門檻</th></tr><tr><td>A｜可靠貼上</td><td>目標檢查、剪貼簿保護、結果回報</td><td>3–5 工作日</td><td>競態與目標變更案例全部通過</td></tr><tr><td>B｜可復原流程</td><td>取消、逾時、失敗救援、歷史格式升級</td><td>4–6 工作日</td><td>取消後零晚到貼上；重啟後救援狀態一致</td></tr><tr><td>C｜模型就緒</td><td>固定來源、完整性驗證、明確狀態</td><td>2–4 工作日</td><td>不完整模型不顯示可用</td></tr><tr><td>D｜低音量輸入</td><td>手動增益、音量與削波提示、音檔比較</td><td>3–5 工作日</td><td>音訊測試通過，品質差異有紀錄</td></tr><tr><td>E｜個人化整理</td><td>人工錯詞對照、撤銷、整理驗證</td><td>3–5 工作日</td><td>不連鎖替換；無效整理保留原文</td></tr></table>
+<p>合計約 15–25 個工程工作日。以一位熟悉專案的開發者估算，包含針對性測試。實機排程與未知相容問題可能延長時間。</p>
+<p>第一次交付包含 A、B、C，約 9–15 日。第二次交付包含 D、E，約 6–10 日。這是工作量估算，不是交付日期承諾。</p>
+<section><h2>A．可靠貼上</h2><p class="priority">最高優先。先修目前可確認的資料覆蓋風險。</p><h3>實作範圍</h3><ol><li>錄音開始時，擷取目標程序、視窗與可用的輸入欄位資訊。</li><li>送出事件前，重查目標與安全輸入狀態。</li><li>將貼上操作序列化。</li><li>記錄本次寫入後的剪貼簿版本。</li><li>只有版本與所有權仍符合時，才還原快照。</li><li>透過回呼或 async 結果，回報已送出、僅複製、取消或失敗。</li></ol>
+<p>「已送出」只代表事件已送出。介面與日誌不得宣稱目標已接收。</p><p>預設政策：目標改變或無法確認時，不自動貼上。保留結果，顯示「複製」操作。安全欄位不自動貼上或複製。</p><p>完成事件送出後，不自動重試。這可避免重複輸入。</p>
+<h3>修改位置</h3><p>TextPaster.swift、HotkeyManager.swift、AppState.swift。新增可注入的貼上目標與剪貼簿介面。</p>
+<h3>驗收</h3><ul><li>在還原等待期間複製新內容，新內容必須保留。</li><li>兩次聽寫接續完成，不得互相還原錯誤快照。</li><li>切換 App、切換欄位或選取範圍後，不得貼入錯誤位置。</li><li>缺少輔助使用權限時，顯示可執行的下一步。</li><li>測試使用獨立剪貼簿與自有編輯器。</li></ul></section>
+<section><h2>B．可取消、可復原的聽寫流程</h2><h3>實作範圍</h3><p>建立每次聽寫的唯一識別碼。狀態包含錄音、辨識、整理、等待輸入、完成、失敗與取消。</p><p>所有回呼都檢查識別碼。舊任務不得更新新狀態，也不得觸發貼上。</p><p>Esc 取消錄音或處理。取消時清理資源。Python 無法中斷推論時，終止工作程序並在下次重建。</p><p>保留現有後端回退與完成一次保護。再加入任務層逾時及晚到結果隔離。</p><p>初始等待預算建議：一般辨識 120 秒、整理 10 秒。首次模型準備獨立顯示進度。以實測結果調整預算。</p>
+<h3>失敗救援與保存</h3><p>歷史加入辨識原文、整理結果、輸入結果與失敗原因。舊 JSON 可讀，新增欄位提供預設值。</p><p>辨識失敗時，暫存原錄音供重試。預設上限為 24 小時、10 筆或 200 MB，先達到者先清理。</p><p>設定提供關閉保存與立即清除。錄音僅存在本機 App 資料目錄。限制檔案權限，並在啟動時清理過期資料。</p><p>取消不保留錄音。成功辨識後刪除錄音。若只有貼上失敗，使用文字救援即可。</p><p>歷史重試只產生可檢視結果。使用者再選擇複製，避免貼入過時目標。</p>
+<h3>修改位置</h3><p>HotkeyManager.swift、WhisperBridge.swift、SpeechStreamer.swift、TextRefiner.swift、AppState.swift、SettingsView.swift。新增任務協調器與救援儲存器。</p>
+<h3>驗收</h3><ul><li>取消後即使收到成功回呼，也不得貼上。</li><li>Python 當機、逾時與重複回呼，各自只完成一次。</li><li>辨識失敗後可用同一錄音重試。</li><li>重啟 App 後，保留與過期清理規則仍有效。</li><li>舊版歷史可載入；取消與成功路徑沒有錄音殘留。</li></ul></section>
+<section><h2>C．模型就緒狀態</h2><h3>實作範圍</h3><p>將狀態分成未安裝、下載中、驗證中、可用與需要修復。</p><p>固定遠端 revision。建立必要檔案清單、可信雜湊與大小紀錄。</p><p>Breeze 轉換結果另記錄來源版本、轉換參數與工具版本。以已知設定與載入檢查驗證產物。</p><p>遠端可信雜湊與本機產物雜湊分開處理。本機自行計算的雜湊不能證明來源可信。</p><p>檔案完整且載入檢查通過後，才寫入就緒標記。變更檔案後，標記失效。</p>
+<h3>修改位置</h3><p>ModelManager.swift、SetupWindowController.swift、AppState.swift、backend/convert.py、backend/transcribe_server.py。</p>
+<h3>驗收</h3><ul><li>下載中斷、權重遺失或內容損壞時，不得顯示可用。</li><li>保留既有 8-bit、FP16 與遠端來源相容順序。</li><li>修復失敗時，保留最後可用模型。</li><li>正常重啟不重複執行昂貴的完整載入驗證。</li></ul></section>
+<section><h2>D．低音量輸入</h2><p class="priority">使用名稱「輸入增益」。純氣音列為實驗評測。</p><h3>實作範圍</h3><p>提供 −6 至 +12 dB，每格 3 dB，預設 0 dB。保留使用者設定，不改系統麥克風音量。</p><p>在音訊分流前套用一次增益。WAV、即時預覽與音量顯示使用相同處理結果。</p><p>目前 AudioRecorder.swift:121 先寫檔，再於第 138 行送預覽。增益須放在兩者之前，避免結果不一致。</p><p>保持實際 buffer 格式與聲道。使用可重用處理空間，避免在音訊回呼加入大量配置。</p><p>採樣限制在有效範圍。計算削波比例。超過暫定門檻時，提示使用者降低增益。</p><p>增益變更在下一段音訊生效。每次聽寫記錄設定值，不記錄錄音內容。</p>
+<h3>修改位置</h3><p>AudioRecorder.swift、AudioSupport、AppState.swift、SettingsView.swift、RecordingOverlay.swift。增加音訊處理測試。</p>
+<h3>驗收與評測</h3><ul><li>0 dB 保持原始樣本；+6 dB 振幅約為兩倍。</li><li>輸出不得產生越界值、NaN 或重複增益。</li><li>預覽與最終辨識使用一致的增益音訊。</li><li>測試正常、小聲、純氣音及背景雜音情境。</li></ul>
+<p>初期至少收集 60 段繁中與中英混語錄音。記錄說話者、麥克風、距離與環境。分開報告各情境。</p><p>先用相同錄音比較 0、+6、+12 dB，控制內容差異。再用真實麥克風驗收整條路徑。</p><p>使用目前 macOS Speech 與 Breeze 建立基準。小聲與氣音分開計算字元錯誤率、漏句率及延遲。</p><p>增益控制可在功能驗收後交付。「改善氣音」宣稱須另有保留測試集證據。若結果無改善，文件須明確記錄。</p></section>
+<section><h2>E．個人詞彙與文字整理</h2><h3>實作範圍</h3><p>先從歷史建立人工「錯詞 → 正詞」。提供啟用、刪除、來源與撤銷。</p><p>英文使用完整詞邊界。中文遇到不明確邊界時，要求使用者確認。替換採最長符合，不連鎖套用。</p><p>執行順序：辨識原文 → 確認的詞彙替換 → 選用標點整理 → 輸出檢查 → 交付。</p><p>舊有人工詞彙繼續供應辨識提示。錯詞對照另存版本化資料，不直接改寫原清單。</p><p>目前整理只要求加標點。輸出若改動詞彙，先回退到整理前文字。空白、控制標記與逾時也回退。</p><p>原文、替換後文字與整理結果分開保存。使用者可還原與複製原文。</p>
+<h3>修改位置</h3><p>DictionaryService.swift、TextRefiner.swift、AppState.swift、SettingsView.swift，以及結果協調流程。</p>
+<h3>驗收</h3><ul><li>同一輸入只替換一次，避免 A→B→C。</li><li>大小寫、詞邊界、數字與中英混排案例通過。</li><li>刪除或撤銷規則後，後續結果不再使用。</li><li>整理改動數字、否定或詞彙時，保留整理前文字。</li><li>整理服務不可用時，仍可完成正常聽寫。</li></ul><p>自動監看輸入欄位與自動學習另開下一階段。先驗證人工流程的效益。</p></section>
+<h2>相依關係與回退</h2><p>A 先建立可回報的輸入結果。B 再統一任務生命週期。C 完成第一次交付。D 與 E 使用新的結果流程。</p><table><tr><th>功能</th><th>回退方式</th></tr><tr><td>目標無法確認</td><td>保留文字，提供手動複製。保留剪貼簿保護。</td></tr><tr><td>失敗錄音保存</td><td>可關閉；停止保存並清除既有救援錄音。</td></tr><tr><td>模型驗證失敗</td><td>保留已驗證模型，提示修復。</td></tr><tr><td>增益</td><td>一鍵回到 0 dB。</td></tr><tr><td>錯詞替換／整理</td><td>分別關閉；保留辨識原文。</td></tr></table>
+<h2>發布前檢查</h2><p>每階段執行 release build 與受影響測試。既有四個 Swift 測試目標須保持通過。</p><p>第一次交付使用自有測試編輯器。再由使用者確認常用 App 的貼上、全螢幕與焦點行為。</p><p>麥克風驗收涵蓋內建與至少一個外接裝置。檢查裝置切換、拔除、休眠及重新啟動。</p><p>品質紀錄明確區分自動測試、人工驗收與未完成項目。沒有實機證據的 App，不標記已支援。</p>
+<h2>本輪暫緩範圍</h2><p>暫不重寫 Go／MyGo，不新增 Windows 或拼音輸入法。同步、雲端服務與自動更新另案規劃。</p><p>Qwen／speech.cpp 先做相同音檔的可選引擎評估。必須證明繁中品質或效能收益，再決定是否導入。</p><p>學習 Arion 的設計，再依 Swift 架構實作。若複製程式碼，另確認 AGPL 授權相容性。</p>
+<h2>依據與待確認項目</h2><p>依據：<a href="2026-11-05-arion-comparison.html">Arion 比較報告</a>與本地程式查核。原研究 QC 為 9.2／10；該分數不代表本計畫已完成工程驗收。</p><p>本文件中的日數、等待預算、保存上限與評測樣本數，都是規劃建議。實作時需記錄調整理由。</p><p>後續需確認常用編輯器、測試音檔與救援保存偏好。以上均已有預設方案，可先完成技術設計。</p>
+</main></html>

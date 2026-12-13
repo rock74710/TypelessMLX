@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-Hant-TW"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Breeze Core AI 與 MLX 辨識耗時</title>
+<style>
+body{font:1rem/1.65 system-ui,sans-serif;max-width:48rem;margin:2rem auto;padding:0 1rem;color:#172333}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;vertical-align:top;border-bottom:1px solid #aab4c0;padding:.45rem}
+code{overflow-wrap:anywhere}
+</style>
+<main>
+<h1>Breeze Core AI 與 MLX 辨識耗時</h1>
+<blockquote>另外是現在辨識速度很慢，也要找原因。完全比不上之前的mlx版本</blockquote>
+<p>聽寫停止後，App 將錄音交給選定的辨識引擎。引擎完成後，App 才能貼上文字。</p>
+<h2>測試時間軸</h2>
+<table>
+<thead><tr><th>步驟</th><th>來源</th><th>結果</th></tr></thead>
+<tbody>
+<tr><td>LINE 重測</td><td>App 日誌</td><td>Core AI 等待約 10 至 30 秒。</td></tr>
+<tr><td>合成中文音檔</td><td>Core AI FP16</td><td>兩次共耗時 32.85 與 33.70 秒。兩次各解碼 12 步。</td></tr>
+<tr><td>同一段音檔</td><td>舊 MLX 8-bit</td><td>首次推論 2.207 秒。後兩次為 0.737 與 0.714 秒。</td></tr>
+</tbody></table>
+<h2>對方說了什麼</h2>
+<p>目前辨識比舊 MLX 版慢。</p>
+<h2>對方提供了什麼</h2>
+<p>使用者提供實機觀察。我用本機語音合成建立一段中文測試音檔，再量兩條辨識路徑。</p>
+<h2>我分析看到什麼</h2>
+<p><strong>最重要的發現</strong>　目前 Core AI helper 將單體 Breeze 模型固定在 CPU。模型每產生一個詞元，都把聲音特徵與累積的詞元送進同一個模型。</p>
+<p>這個模型沒有鍵值快取，無法重用先前詞元的計算。第一次解碼約 25.35 秒，佔總耗時約 77%。第二次解碼約 27.89 秒。模型特化兩次皆命中快取，各花不到 0.003 秒。</p>
+<p>舊 MLX 服務常駐，模型權重為 8-bit。舊 App 的就緒檢查拒絕本機模型。因此，我用同一個 MLX 函式庫和舊權重直接量推論。另量到 Python 匯入耗時 1.681 秒。</p>
+<p>這是單一音檔的測量。Core AI 的總時間含程序啟動，MLX 的推論時間獨立計算。</p>
+<h2>我們能做什麼</h2>
+<p>若要縮短 Core AI 解碼，需評估支援鍵值快取的模型。轉換後要驗證繁中輸出、長音檔與硬體執行結果。</p>
+<p>目前的 CPU 設定是上游為避免單體模型在預設運算路徑解碼錯誤所加的限制。切換運算裝置前需驗證辨識正確性。</p>
+<h2>GPU 隔離測試</h2>
+<p>我用相同模型測試 GPU 偏好。試驗停在模型準備階段，超過四分鐘仍未產生結果。我停止該試驗。</p>
+<p>目前沒有 GPU 速度或文字正確性的證據。因此，本機安裝版繼續使用已驗證的模型設定。</p>
+<p>先前本機日誌的兩次 macOS 原生辨識為 1.45 與 2.12 秒。這兩次使用不同錄音，只供實際等待時間參考。</p>
+</main>
