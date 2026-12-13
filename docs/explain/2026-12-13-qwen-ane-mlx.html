@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-Hant-TW"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Qwen3-ASR 本機聽寫比較</title>
+<style>body{max-width:860px;margin:4vh auto;padding:1rem;color:#153549;background:#f6f9fb;font:17px/1.75 system-ui}h1,h2{line-height:1.3}strong,a{color:#00705e}table{width:100%;border-collapse:collapse;background:white}td,th{padding:12px;text-align:left;border-bottom:1px solid #d1dde5;font-variant-numeric:tabular-nums}thead{background:#153549;color:white}code{overflow-wrap:anywhere}section{overflow:auto}</style>
+<main><small>TypelessCoreAI　/　2026-12-13　/　macOS 27.3</small>
+<h1>Qwen3-ASR 短句聽寫，MLX 較快</h1>
+<p>官方列出 0.6B 和 1.7B。這次以最接近指定容量的 <a href="https://huggingface.co/Qwen/Qwen3-ASR-0.6B">0.6B</a> 測試。使用同一份 <a href="https://huggingface.co/mlx-community/Qwen3-ASR-0.6B-8bit">MLX 8-bit 權重</a>。Core AI 與 ANE 使用還原後的 FP16 權重。</p>
+<p><strong>本次 Core AI 混合原型的延遲約為 MLX 的 151.3 倍。</strong>此比例只適用本機這兩條推論路徑。</p>
+<table><thead><tr><th>實作</th><th>暖機延遲</th><th>符合參考句</th></tr></thead><tr><th>MLX 8-bit</th><td>72.5 ms</td><td>5/5</td></tr><tr><th>Core AI + ANE</th><td>10,958.3 ms</td><td>5/5</td></tr></table>
+<h2>時間花在哪裡？</h2><p>編碼中位數 19.7 ms，包含 ANE 呼叫與資料傳輸 1.4 ms。提示預填 3,087.2 ms。逐詞解碼與文字還原 7,854.3 ms。各階段分別取中位數。</p>
+<p>前段用 macOS Core AI。第 18 層的前饋網路、殘差相加、末端正規化及兩個投影層由本機 ane-native 執行。每次都檢查寫入、執行及讀取的回傳值。單獨測試時，與 PyTorch 參考輸出的餘弦相似度約 0.9996。</p>
+<p>Core AI 解碼器使用 KV Cache，指定 GPU 優先。分析紀錄沒有逐層裝置分配，不能確認所有解碼工作都在 GPU。僅設定 ANE 優先的試跑不計入正式測試。</p>
+<h2>相同 WAV 的結果</h2><section><table><thead><tr><th>參考句</th><th>MLX</th><th>Core AI + ANE</th></tr></thead><tr><th>明天下午三點開會</th><td>明天下午三點開會。<br>70.4 ms</td><td>明天下午三點開會。<br>9,677.9 ms</td></tr><tr><th>請把檔案傳給我</th><td>請把檔案傳給我。<br>72.5 ms</td><td>請把檔案傳給我。<br>10,958.3 ms</td></tr><tr><th>臺北今天的天氣很好</th><td>臺北今天的天氣很好。<br>70.6 ms</td><td>臺北今天的天氣很好。<br>9,763.7 ms</td></tr><tr><th>這是語音辨識速度測試</th><td>這是語音辨識速度測試。<br>77.9 ms</td><td>這是語音辨識速度測試。<br>12,375.9 ms</td></tr><tr><th>請用繁體中文輸入</th><td>請用繁體中文輸入。<br>76.4 ms</td><td>請用繁體中文輸入。<br>13,608.0 ms</td></tr></table></section>
+<p>每句各跑四次，顯示最後一次文字與後三次延遲中位數。總表再取五句的中位數。每句四次全符合才計分。忽略空白、常用標點、台與臺、3 與三的差異。</p>
+<p>兩版指定中文。計時從讀取 WAV 至 OpenCC s2tw 完成。排除模型載入、錄音與貼上。兩版使用不同的前處理和執行程式。合成語音為 1.8 至 2.4 秒。原型僅測短句，無法推論真人長錄音表現。</p>
+<h2>Cohere 新版 App</h2><p>已建置 <code>build/TypelessCoreAI.app</code> 和 <code>build/TypelessCoreAI-1.1.1.dmg</code>。請在設定的 ASR 模型選擇 Cohere Transcribe 2B MLX。中文逐字辨識後會自動轉為臺灣繁體。</p>
+<p>本機環境在 <code>~/.local/share/typelessmlx/cohere-mlx</code>。安裝包另需本機權重與 Python 環境。其他 Mac 可在專案執行 <code>rtk proxy scripts/setup-cohere.sh</code>。需要 Apple Silicon 和 uv。Breeze 依本機資產選用混合模式。Qwen 僅供測試，未加入選單。</p>
+<p>Release 編譯、六組既有測試、Swift 呼叫 Cohere、簽章及 DMG 校驗均通過。未覆蓋已安裝的 App，未測實際麥克風與貼上。Qwen 測試程式和檔案保留在 <code>.build/cohere36/qwen/</code>。</p></main></html>
