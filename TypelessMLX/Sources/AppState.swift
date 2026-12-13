@@ -124,7 +124,7 @@ class AppState: ObservableObject {
             hotkeyKeyCode = HotkeyDefinition.defaultDefinition.keyCode
         }
         // A persisted selection may name a model that no longer exists (for
-        // example a removed TEA/Qwen3 option). `selectedModel` already falls
+        // example a removed experimental option). `selectedModel` already falls
         // back to the first entry, but leaving the stale ID in AppStorage made
         // the settings list show nothing selected. Rewrite it once instead.
         let persistedModelID = selectedModelID

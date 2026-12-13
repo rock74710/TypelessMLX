@@ -92,13 +92,13 @@ func testLocaleNormalizationIsCaseAndSeparatorStableButStrict() {
 func testContextualStringNormalization() {
     let longTerm = String(repeating: "語", count: 81)
     let normalized = SpeechBackendPolicy.normalizedContextualStrings(
-        ["  Apple  ", "", "Apple", "\n", "Breeze", longTerm, "Qwen"],
+        ["  Apple  ", "", "Apple", "\n", "Breeze", longTerm, "Whisper"],
         maxCount: 4,
         maxLength: 80
     )
 
     expect(
-        normalized == ["Apple", "Breeze", String(longTerm.prefix(80)), "Qwen"],
+        normalized == ["Apple", "Breeze", String(longTerm.prefix(80)), "Whisper"],
         "contextual strings should trim, deduplicate, truncate, and preserve order"
     )
     expect(

@@ -4,7 +4,7 @@ import AVFoundation
 
 /// Serves two purposes:
 /// 1. **Live preview**: streams partial SFSpeechRecognizer results to RecordingOverlay
-///    during any recording session (Breeze / Qwen3 / macOS model).
+///    during any recording session (Breeze / macOS model).
 /// 2. **Standalone model**: final transcription when user picks "macOS 內建" ASR.
 class SpeechStreamer {
     static let shared = SpeechStreamer()
