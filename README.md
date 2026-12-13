@@ -8,8 +8,9 @@ TypelessCoreAI 是 macOS 選單列語音聽寫 App。按下快捷鍵開始錄音
 | --- | --- |
 | macOS 原生語音辨識（預設） | macOS 13 以上。macOS 26 以上在語系與系統語音資源可用時會優先使用新 Speech API。 |
 | Breeze-ASR-25 Core AI | Apple Silicon、macOS 27 以上及本機模型檔。支援中文。錄音超過 30 秒時會分段辨識。 |
+| Cohere Transcribe 2B MLX（8-bit） | Apple Silicon 及本機 Python 環境與權重。輸出經 OpenCC s2tw 轉為繁體中文。 |
 
-App 的建置與聽寫不需要 Python。Breeze-ASR-25 Core AI 的模型匯出流程使用 Python。
+App 的建置與原生聽寫不需要 Python。Breeze-ASR-25 Core AI 的模型匯出流程使用 Python。Cohere Transcribe 2B MLX 的聽寫需要 Python。
 
 ## 開始使用
 
@@ -39,6 +40,14 @@ uv run --python 3.12 --with torch==2.9.0 models/whisper/export.py --split-breeze
 快速模式的資產另佔約 3 GiB。縮短視窗可能改變部分錄音的轉寫文字。若要停用，將 `Breeze-ASR-25_split_kv_15s_float16` 移出模型目錄，再重啟 App。
 
 已有模型和 tokenizer 的使用者可直接使用原有檔案。舊版模型選擇若已移除，App 會在啟動時改用 macOS 原生語音辨識。[模型下載頁](https://huggingface.co/schsu/breeze-asr-25-coreai-fp16) · [模型匯出流程](docs/explain/2026-11-30-breeze-core-ai-validation.html)
+
+### 啟用 Cohere Transcribe 2B MLX
+
+先安裝 [uv](https://docs.astral.sh/uv/)。執行 `./scripts/setup-cohere.sh`。腳本會建立 Python 3.12 環境，安裝 mlx-audio 與 OpenCC，並下載 `mlx-community/cohere-transcribe-2.0-8bit` 的 8-bit 權重。
+
+開啟「偏好設定 → 模型」。選擇 **Cohere Transcribe 2B MLX（8-bit，繁體中文）**。設定頁顯示「本機模型已備妥」後即可使用。模型會常駐記憶體，兩次聽寫之間不重新載入。辨識結果以 OpenCC s2tw 轉為繁體中文。
+
+環境或權重缺漏時，設定頁與浮動指示器會提示先執行 `scripts/setup-cohere.sh`。
 
 ## 辨識速度
 

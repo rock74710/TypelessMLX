@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-13
+
+### 新增
+- **Cohere Transcribe 2B MLX（8-bit）聽寫模型**：在「偏好設定 → 模型」可選第三個聽寫模型，輸出經 OpenCC s2tw 轉為繁體中文
+  - 模型在兩次聽寫之間常駐記憶體，省去每次重新載入的時間
+  - 以 `scripts/setup-cohere.sh` 安裝 Python 環境與 8-bit 權重；未備妥時設定頁會顯示待辦提示
+  - 需要 Apple Silicon；其他架構會直接提示不支援
+- **Core AI 模型下載強化**：模型設定頁可直接取得 Breeze Core AI 資產，並回報缺漏的檔案
+
+### 改善
+- Breeze Core AI 解碼重用 encoder 輸出，短句聽寫改用常駐 GPU worker，縮短等待時間
+- 支援較長的 Breeze Core AI 錄音，不再於中途截斷
+
+### 修正
+- 修正重複的 App bundle 複本造成輔助使用授權失效
+- 修正 LINE 等視窗偶發貼不上聽寫結果的問題
+
+### 移除
+- 移除殘留的 Qwen 實驗字樣與測試用模型快取
+
 ## [1.0.3] - 2026-08-21
 
 ### 新增
