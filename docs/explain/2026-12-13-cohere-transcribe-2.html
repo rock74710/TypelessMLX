@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-Hant-TW"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>三種本機聽寫方案的短句測試</title>
+<style>body{max-width:950px;margin:auto;padding:4vw;color:#163049;background:#f6f8fa;font:17px/1.75 system-ui}h1,h2{line-height:1.35}h2{margin-top:2em}strong,a{color:#006753}section{overflow:auto}table{width:100%;border-collapse:collapse;background:white;font-variant-numeric:tabular-nums}td,th{padding:12px;border-bottom:1px solid #d0dce4;text-align:left;min-width:105px}thead{background:#123850;color:white}code{overflow-wrap:anywhere}small{color:#486379}</style>
+<main><small>TypelessCoreAI　/　2026-12-13　/　macOS 27.3</small><h1>三種本機聽寫方案的短句測試</h1>
+<p><strong>日常使用先保留 Breeze。若要縮短等待時間，優先試用 Cohere MLX。</strong> Cohere 已能在 Core AI 轉錄短句。這版每次產生一個詞元，都要重算整段解碼輸入。現階段不建議整合到 App。</p>
+<section><table><thead><tr><th>方案</th><th>暖機後延遲中位數</th><th>文字符合參考句</th></tr></thead><tr><td>Breeze ASR 25 · 本機 Core AI</td><td>406 ms</td><td>5/5</td></tr><tr><td>Cohere 2 · MLX 8-bit</td><td>76 ms</td><td>5/5</td></tr><tr><td>Cohere 2 · Core AI FP16</td><td>14588 ms</td><td>5/5</td></tr></table></section>
+<h2>逐句結果</h2><p>每格顯示最後一次輸出，以及後三次的延遲中位數。兩個 Cohere 版本都套用 OpenCC <code>s2tw</code>。</p>
+<section><table><thead><tr><th>參考句與時長</th><th>Breeze Core AI</th><th>Cohere MLX</th><th>Cohere Core AI</th></tr></thead><tr><th>明天下午三點開會<br>2.25 秒</th><td>明天下午 3 點開會<br>407 ms</td><td>明天下午三點開會。<br>76 ms</td><td>明天下午三點開會。<br>14588 ms</td></tr><tr><th>請把檔案傳給我<br>1.82 秒</th><td>請把檔案傳給我<br>395 ms</td><td>請把檔案傳給我<br>74 ms</td><td>請把檔案傳給我<br>14512 ms</td></tr><tr><th>臺北今天的天氣很好<br>2.27 秒</th><td>台北今天的天氣很好<br>358 ms</td><td>臺北今天的天氣很好<br>75 ms</td><td>臺北今天的天氣很好<br>14576 ms</td></tr><tr><th>這是語音辨識速度測試<br>2.43 秒</th><td>這是語音辨識速度測試<br>420 ms</td><td>這是語音辨識速度測試。<br>83 ms</td><td>這是語音辨識速度測試。<br>17170 ms</td></tr><tr><th>請用繁體中文輸入<br>1.95 秒</th><td>請用繁體中文輸入<br>406 ms</td><td>請用繁體中文輸入<br>82 ms</td><td>請用繁體中文輸入<br>15999 ms</td></tr></table></section>
+<h2>如何解讀</h2>
+<p>使用 macOS Meijia 合成五句國語。檔案為 16 kHz 單聲道 WAV。每句測四次。總表取五個單句中位數的中位數。</p>
+<p>比對時忽略空白與常見標點。台和臺視為相同。3 和三也視為相同。每句四次都相符才計入。這些短句無法代表真人、噪音或長錄音的準確率。</p>
+<p>計時從送入檔案到取得文字。排除模型載入、錄音和貼上。Breeze 使用專案 Swift 程式和已安裝的輔助程式。兩個 Cohere 版本使用 Python，計時包含繁簡轉換。不同執行流程會影響速度。</p>
+<h2>轉換範圍</h2>
+<p>使用<a href="https://huggingface.co/mlx-community/cohere-transcribe-2.0-8bit">本機 MLX 8-bit 權重</a>。依<a href="https://huggingface.co/CohereLabs/cohere-transcribe-2.0">官方模型設定</a>還原推論層。轉成 FP16 不會恢復量化時損失的精度。</p>
+<p>Core AI 採用 512 幀輸入與 32 個解碼位置。提示占 6 個位置。僅驗證短句。未匯出時間戳記功能。指定 GPU 優先，未驗證每層的實際執行裝置。</p>
+<p>初版會重複句尾。新版在編碼器和解碼器加入長度遮罩。輸出位於 <code>.build/cohere28/maskedenc.aimodel</code> 和 <code>.build/cohere28/maskeddec.aimodel</code>。清理建置目錄會移除這些測試檔。</p>
+<p>使用 coreai-torch 0.4.4 和 PyTorch 2.15.0。轉換工具標示已驗證至 PyTorch 2.13.0。本次未修改 App 或替換預設模型。</p></main></html>
