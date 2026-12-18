@@ -41,13 +41,26 @@ uv run --python 3.12 --with torch==2.9.0 models/whisper/export.py --split-breeze
 
 已有模型和 tokenizer 的使用者可直接使用原有檔案。舊版模型選擇若已移除，App 會在啟動時改用 macOS 原生語音辨識。[模型下載頁](https://huggingface.co/schsu/breeze-asr-25-coreai-fp16) · [模型匯出流程](docs/explain/2026-11-30-breeze-core-ai-validation.html)
 
+### Breeze 停頓分段預覽（實驗）
+
+安裝 Breeze 15 秒短音窗模型後，在「偏好設定 → 模型」選擇 Breeze，開啟「Breeze 停頓分段預覽」。預設關閉。暖機期間沿用 Apple 預覽。暖機後每 240 毫秒檢查停頓。停止錄音後，App 仍辨識完整錄音。另開啟「錄音時預先整理首段標點」可讓 AFM 試算前段。[Breeze 速度測試](docs/explain/2026-12-18-breeze-speed.html)
+
 ### 啟用 Cohere Transcribe 2B MLX
 
-先安裝 [uv](https://docs.astral.sh/uv/)。執行 `./scripts/setup-cohere.sh`。腳本會建立 Python 3.12 環境，安裝 mlx-audio 與 OpenCC，並下載 `mlx-community/cohere-transcribe-2.0-8bit` 的 8-bit 權重。
+本 App 使用 [MLX Community 的 8-bit 版本](https://huggingface.co/mlx-community/cohere-transcribe-2.0-8bit/tree/062c60e1cbad7fdb2591235b569fb8ba6b709f8b)。這個版本由 [Cohere 官方 2B 模型](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) 轉換而來。權重約 2.57 GB，可免登入下載。
 
-開啟「偏好設定 → 模型」。選擇 **Cohere Transcribe 2B MLX（8-bit，繁體中文）**。設定頁顯示「本機模型已備妥」後即可使用。模型會常駐記憶體，兩次聽寫之間不重新載入。辨識結果以 OpenCC s2tw 轉為繁體中文。
+1. 在 Apple Silicon Mac 上開啟「偏好設定 → 模型」。
+2. 選擇 **Cohere Transcribe 2B MLX（8-bit，繁體中文）**。
+3. 若模型或執行環境缺漏，按「下載並設定 Cohere 2B」。首次安裝還會下載所需工具、Python 3.12 及 MLX 套件。
+4. 待設定頁顯示「本機模型已備妥」後開始聽寫。若下載中斷，可以再次按下載按鈕。
 
-環境或權重缺漏時，設定頁與浮動指示器會提示先執行 `scripts/setup-cohere.sh`。
+App 在本機辨識，使用 OpenCC s2tw 輸出繁體中文。模型在兩次聽寫之間常駐記憶體。開發者也可以在專案根目錄執行 `./scripts/setup-cohere.sh`。
+
+### Cohere 串流辨識（實驗）
+
+選擇 Cohere 後，可在模型設定開啟「Cohere 串流辨識」。預設關閉。開啟後，Cohere 同時負責預覽和定稿。App 每收集 240 毫秒音訊就排入佇列。推理未完成時，App 會合併後續音訊。預覽更新速度取決於本機效能。
+
+程式會重新辨識尚未確定的片段。偵測到停頓後，程式會保留前段文字。若連續 15 秒沒有合適的切點、音訊長度不符或串流失敗，App 會改用整份錄音。這可能中斷預覽。分段可能改變用字與標點。若要讓 AFM 提前補標點，請另開啟「錄音時預先整理首段標點」。[Cohere 速度測試](docs/explain/2026-12-18-cohere-speed.html)
 
 ## 辨識速度
 

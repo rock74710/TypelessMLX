@@ -42,6 +42,11 @@ class HotkeyManager {
     private var clippingWarning = false
     private var retrySourceID: UUID?
     private var timeout: DispatchWorkItem?
+    private var breezePreview: BreezePreview?
+    private var cohereStream: CohereStream?
+    private var previewPlan = PreviewPunctuation()
+    private var previewTask: Task<Void, Never>?
+    private var previewResult: PunctuationRefinementOutcome?
     private var refinementTask: Task<Void, Never>?
     private var escapeMonitor: Any?
     private var localEscapeMonitor: Any?
@@ -237,12 +242,37 @@ class HotkeyManager {
                 }
             }
         }
-        SpeechStreamer.shared.startStreaming(language: taskLanguage)
-        SpeechStreamer.shared.liveTextHandler = { [weak self] text in
+        let speculate = appState.enableTextRefinement && appState.previewPunctuation
+        let preview: (String) -> Void = { [weak self] text in
             guard let self, self.lifecycle.isCurrent(id), self.lifecycle.phase == .recording else { return }
+            if speculate, #available(macOS 26, *), !self.previewPlan.started,
+               let state = self.appState, state.enableTextRefinement, state.previewPunctuation,
+               let prefix = self.previewPlan.observe(self.prepareText(text, state).cleaned,
+                                                     completedSegment: self.breezePreview != nil) {
+                self.previewTask = Task { @MainActor [weak self] in
+                    guard !Task.isCancelled else { return }
+                    let result = await TextRefiner().refineDetailed(prefix)
+                    guard !Task.isCancelled, let self, self.lifecycle.isCurrent(id) else { return }
+                    self.previewResult = result
+                }
+            }
             self.overlay?.updateLiveText(self.clippingWarning ? "音訊削波，請降低輸入增益" : text)
         }
-        AudioRecorder.shared.audioBufferHandler = { buffer in SpeechStreamer.shared.appendBuffer(buffer) }
+        if appState.breezePausePreview, taskModel?.modelType == CoreAITranscriber.modelType,
+           let stream = CoreAITranscriber.shared.startPreview(preview) {
+            breezePreview = stream
+            let scheduler = stream.scheduler
+            AudioRecorder.shared.audioBufferHandler = { scheduler.append($0) }
+        } else if appState.cohereStreaming, taskModel?.modelType == CohereTranscriber.modelType,
+           let stream = CohereTranscriber.shared.startStream(id: id, preview: preview) {
+            cohereStream = stream
+            let scheduler = stream.scheduler
+            AudioRecorder.shared.audioBufferHandler = { scheduler.append($0) }
+        } else {
+            SpeechStreamer.shared.startStreaming(language: taskLanguage, previewPunctuation: speculate)
+            SpeechStreamer.shared.liveTextHandler = preview
+            AudioRecorder.shared.audioBufferHandler = { SpeechStreamer.shared.appendBuffer($0) }
+        }
         guard AudioRecorder.shared.startRecording() else {
             failTask(id, message: "找不到可用的音訊輸入裝置，請連接或選擇麥克風")
             return
@@ -260,6 +290,8 @@ class HotkeyManager {
         taskDuration = Date().timeIntervalSince(recordingStartTime ?? Date())
         taskGainChanges = AudioRecorder.shared.gainChanges
         clearAudioHandlers()
+        breezePreview?.scheduler.cancel()
+        cohereStream?.scheduler.finish()
         SpeechStreamer.shared.stopStreaming()
         AudioRecorder.shared.stopRecording { [weak self] url in
             DispatchQueue.main.async {
@@ -271,7 +303,15 @@ class HotkeyManager {
                 self.taskAudioURL = url
                 guard url != nil else { self.failTask(id, message: "錄音失敗，未取得音訊檔案"); return }
                 if self.taskDuration < 0.3 { self.cancelCurrentTask(); return }
-                self.recognize(id)
+                if let preview = self.breezePreview {
+                    preview.finish { [weak self] in
+                        guard let self, self.lifecycle.isCurrent(id) else { return }
+                        self.breezePreview = nil
+                        self.recognize(id)
+                    }
+                } else {
+                    self.recognize(id)
+                }
             }
         }
     }
@@ -311,26 +351,66 @@ class HotkeyManager {
             SpeechStreamer.shared.transcribe(audioURL: audio, language: taskLanguage,
                 contextualStrings: appState.nativeSpeechContextualStrings, completion: completion)
         } else if model.modelType == CohereTranscriber.modelType {
-            CohereTranscriber.shared.transcribe(audioURL: audio, completion: completion)
+            if let stream = cohereStream {
+                stream.collect(wav: audio) { [weak self] text in
+                    guard let self, self.lifecycle.isCurrent(id), self.lifecycle.phase == .recognizing else { return }
+                    self.cohereStream = nil
+                    if let text {
+                        logInfo("Cohere", "Streaming final accepted")
+                        completion(.success(text))
+                    } else {
+                        logInfo("Cohere", "Streaming fallback to WAV")
+                        CohereTranscriber.shared.transcribe(audioURL: audio, completion: completion)
+                    }
+                }
+            } else {
+                CohereTranscriber.shared.transcribe(audioURL: audio, completion: completion)
+            }
         } else {
             CoreAITranscriber.shared.transcribe(audioURL: audio, completion: completion)
         }
+    }
+
+    private func clearPreview() {
+        previewTask?.cancel()
+        previewTask = nil
+        previewResult = nil
+        previewPlan = PreviewPunctuation()
+    }
+
+    private func prepareText(_ raw: String, _ appState: AppState) -> (substituted: String, cleaned: String) {
+        let substituted = appState.enableVocabularyReplacements ? DictionaryService.shared.applyReplacements(raw) : raw
+        let cleanup = appState.removeFillers ? TextCleanup.removingHesitations(substituted) : substituted
+        let beforeRefinement = cleanup.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? substituted : cleanup
+        return (substituted, beforeRefinement)
     }
 
     private func processText(_ raw: String, id: UUID) {
         guard let appState, lifecycle.isCurrent(id) else { return }
         lifecycle.transition(id, to: .refining)
         appState.setStatus(.refining)
-        let substituted = appState.enableVocabularyReplacements ? DictionaryService.shared.applyReplacements(raw) : raw
-        let cleanup = appState.removeFillers ? TextCleanup.removingHesitations(substituted) : substituted
-        let beforeRefinement = cleanup.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? substituted : cleanup
+        let (substituted, beforeRefinement) = prepareText(raw, appState)
+        let match = appState.previewPunctuation ? previewResult.flatMap {
+            PreviewPunctuation.Match($0, final: beforeRefinement)
+        } : nil
+        if appState.previewPunctuation && appState.enableTextRefinement {
+            logInfo("HotkeyManager", "Preview punctuation started=\(previewPlan.started) matched=\(match != nil)")
+        }
+        clearPreview()
         let finish: (String) -> Void = { [weak self] final in
             guard let self, self.lifecycle.isCurrent(id), self.lifecycle.phase == .refining else { return }
             self.deliver(raw: raw, substituted: substituted, final: final, id: id)
         }
         if appState.enableTextRefinement, #available(macOS 26, *) {
             refinementTask = Task {
-                let outcome = await TextRefiner.shared.refineDetailed(beforeRefinement)
+                let outcome: PunctuationRefinementOutcome
+                if let match {
+                    let suffix = match.tail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? nil : await TextRefiner().refineDetailed(match.tail)
+                    outcome = match.combine(suffix)
+                } else {
+                    outcome = await TextRefiner.shared.refineDetailed(beforeRefinement)
+                }
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
                     guard self.lifecycle.isCurrent(id), self.lifecycle.phase == .refining else { return }
@@ -567,6 +647,11 @@ class HotkeyManager {
         failTask(id, message: message)
     }
     private func resetState() {
+        breezePreview?.cancel()
+        breezePreview = nil
+        cohereStream?.cancel()
+        cohereStream = nil
+        clearPreview()
         lock.lock()
         isRecording = false; isProcessing = false; recordingStartTime = nil
         lock.unlock()

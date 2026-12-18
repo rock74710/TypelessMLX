@@ -261,4 +261,36 @@ testPunctuationValidationProtectsMeaningAndControls()
 testHesitationCleanupMatchesBackendRules()
 testAsyncTimeoutDoesNotWaitForLateWork()
 testAsyncTimeoutRespondsToParentCancellation()
+func testPreviewPunctuation() {
+    let prefix = "我們明天上午開會。"
+    let tail = "改到三點半"
+    let full = prefix + tail
+    var plan = PreviewPunctuation()
+    expect(plan.observe("我們明天上午開會") == nil, "no boundary")
+    expect(plan.observe("我們今天上午開會。") == nil, "first observation")
+    expect(plan.observe(prefix) == nil, "revision replaces candidate")
+    expect(plan.observe(full) == prefix, "stable prefix")
+    expect(plan.observe(full) == nil, "one request per recording")
+    let ready = PunctuationRefinementOutcome(inputText: prefix, text: "我們明天，上午開會。", wasRefined: true)
+    typealias Match = PreviewPunctuation.Match
+    expect(Match(ready, final: "改過" + full) == nil, "reject revised transcript")
+    let match = Match(ready, final: full)!
+    expect(match.tail == tail, "preserve last character")
+    let result = match.combine(.init(inputText: tail, text: tail + "！", wasRefined: true))
+    expect(result.text == ready.text + tail + "！", "join punctuation")
+    expect(match.combine(nil).text == full, "missing suffix must not drop words")
+    expect(match.combine(.init(inputText: tail, text: "改到三點", wasRefined: true)).text == full,
+           "validate complete output")
+    expect(match.combine(.init(inputText: tail, text: tail, wasRefined: false, failure: .timeout)).text == full,
+           "timeout preserves whole original")
+    expect(Match(ready, final: prefix + " ")!.combine(nil).text == ready.text + " ", "keep trailing space")
+    plan = PreviewPunctuation()
+    expect(plan.observe(full) == nil, "fresh recording cannot use a cancelled candidate")
+    var breeze = PreviewPunctuation()
+    let phrase = "今天下午三點我們一起測試語音辨識"
+    expect(breeze.observe("短句", completedSegment: true) == nil, "too short to speculate")
+    expect(breeze.observe(phrase, completedSegment: true) == phrase, "Breeze can omit punctuation")
+    expect(breeze.observe(full, completedSegment: true) == nil, "only one speculative call")
+}
+testPreviewPunctuation()
 print("TypelessCoreAIGainAndTextTests passed")

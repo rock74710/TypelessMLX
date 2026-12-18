@@ -15,12 +15,20 @@ final class CohereTranscriber {
 
     static var preparationError: String? {
         #if arch(arm64)
-        guard script != nil, FileManager.default.isExecutableFile(atPath: python.path) else {
-            return "找不到 Cohere MLX 執行環境，請先執行 scripts/setup-cohere.sh"
+        let packages = python.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("lib/python3.12/site-packages")
+        guard script != nil, FileManager.default.isExecutableFile(atPath: python.path),
+              ["mlx_audio", "opencc", "transformers"].allSatisfy({
+                  CoreAIModelAssets.isPresent(packages.appendingPathComponent($0 + "/__init__.py"))
+              }) else {
+            return "找不到 Cohere MLX 執行環境，請至「偏好設定 → 模型」下載"
         }
-        let files = ["config.json", "model.safetensors", "tokenizer.json", "processor_config.json"]
-        guard files.allSatisfy({ CoreAIModelAssets.isPresent(snapshot.appendingPathComponent($0)) }) else {
-            return "找不到 Cohere 2B 8-bit 權重，請先執行 scripts/setup-cohere.sh"
+        let files = ["config.json", "model.safetensors", "tokenizer.json", "processor_config.json",
+                     "tokenizer_config.json", "generation_config.json", "chat_template.jinja"]
+        let weights = snapshot.appendingPathComponent("model.safetensors").resolvingSymlinksInPath()
+        guard (try? weights.resourceValues(forKeys: [.fileSizeKey]).fileSize) == 2_567_665_059,
+              files.allSatisfy({ CoreAIModelAssets.isPresent(snapshot.appendingPathComponent($0)) }) else {
+            return "找不到 Cohere 2B 8-bit 權重，請至「偏好設定 → 模型」下載"
         }
         return nil
         #else
@@ -46,6 +54,16 @@ final class CohereTranscriber {
             return
         }
         worker.transcribe(audioURL: audioURL, completion: completion)
+    }
+
+    func startStream(id: UUID, preview: @escaping (String) -> Void) -> CohereStream? {
+        prewarm()
+        guard let worker, !worker.isBusy else { return nil }
+        return CohereStream(id: id, worker: worker, preview: preview)
+    }
+
+    func discard(_ old: SpeechWorker) {
+        if worker === old { cancel() }
     }
 
     func cancel() {

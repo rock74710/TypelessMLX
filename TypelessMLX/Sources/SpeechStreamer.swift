@@ -69,7 +69,7 @@ class SpeechStreamer {
 
     // MARK: - Live streaming (overlay preview)
 
-    func startStreaming(language: String?) {
+    func startStreaming(language: String?, previewPunctuation: Bool = false) {
         lock.lock()
         cancelStreamingLocked()
         let generation = streamGeneration
@@ -83,6 +83,7 @@ class SpeechStreamer {
 
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
+        if previewPunctuation { request.addsPunctuation = true }
 
         lock.lock()
         recognizer = rec

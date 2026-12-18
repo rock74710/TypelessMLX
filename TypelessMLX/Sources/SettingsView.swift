@@ -271,6 +271,7 @@ struct PermissionBadge: View {
 
 struct ModelSettingsTab: View {
     @EnvironmentObject var appState: AppState
+    @StateObject private var cohereDownload = CohereModelDownload.shared
     @StateObject private var coreAIModelDownload = CoreAIModelDownload.shared
     @State private var dictionaryTerms: String = DictionaryService.shared.rawTerms
 
@@ -289,13 +290,43 @@ struct ModelSettingsTab: View {
                         CohereTranscriber.shared.prewarm()
                     } else {
                         CohereTranscriber.shared.cancel()
+                        if appState.selectedModel.modelType == CoreAITranscriber.modelType {
+                            CoreAITranscriber.shared.prewarmFastWorker()
+                        } else {
+                            CoreAITranscriber.shared.stopFastWorker()
+                        }
                     }
                 }
                 if appState.selectedModel.modelType == CohereTranscriber.modelType {
-                    Text(CohereTranscriber.preparationError ?? "本機模型已備妥，使用 OpenCC s2tw 輸出繁體中文。")
+                    #if arch(arm64)
+                    Toggle("Cohere 串流辨識（實驗）", isOn: $appState.cohereStreaming)
+                    Text("每 240 毫秒送出一段音訊。若串流中斷或連續說話過長，改用完整錄音。")
                         .font(.caption).foregroundColor(.secondary)
+                    if cohereDownload.downloading {
+                        ProgressView(cohereDownload.message ?? "正在準備模型").controlSize(.small)
+                        Button("取消下載") { cohereDownload.cancel() }
+                    } else if let problem = cohereDownload.message ?? CohereTranscriber.preparationError {
+                        Text(problem).font(.caption).foregroundColor(.secondary)
+                        Button("下載並設定 Cohere 2B（權重約 2.57 GB）") { cohereDownload.start() }
+                        Text("自動安裝所需的 Python、MLX 和工具，並從 Hugging Face 下載 8-bit 模型。")
+                            .font(.caption).foregroundColor(.secondary)
+                    } else {
+                        Text("本機模型已備妥，使用 OpenCC s2tw 輸出繁體中文。")
+                            .font(.caption).foregroundColor(.secondary)
+                    }
+                    #else
+                    Text("Cohere MLX 需要 Apple Silicon")
+                    #endif
                 }
                 if appState.selectedModel.modelType == CoreAITranscriber.modelType {
+                    if CoreAITranscriber.supportsPausePreview {
+                        Toggle("Breeze 停頓分段預覽（實驗）", isOn: $appState.breezePausePreview)
+                            .onChange(of: appState.breezePausePreview) { enabled in
+                                if enabled && appState.status == .idle { CoreAITranscriber.shared.prewarmFastWorker() }
+                            }
+                        Text("停頓約 0.4 秒後辨識前段。暖機時沿用 Apple 預覽，停止後以完整音檔定稿。")
+                            .font(.caption).foregroundColor(.secondary)
+                    }
                     if CoreAITranscriber.aneAssets != nil {
                         Text("已設定 Breeze ANE 混合辨識（實驗功能）").font(.caption)
                     }
@@ -338,6 +369,10 @@ struct ModelSettingsTab: View {
                             Task { await TextRefiner.shared.warmUp() }
                         }
                     }
+                if #available(macOS 26, *) {
+                    Toggle("錄音時預先整理首段標點（實驗）", isOn: $appState.previewPunctuation)
+                        .disabled(!appState.enableTextRefinement)
+                }
                 Text("整理超過 10 秒或變更詞彙時，保留整理前文字。")
                     .font(.caption)
                     .foregroundColor(.secondary)

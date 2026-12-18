@@ -63,6 +63,9 @@ class AppState: ObservableObject {
     @AppStorage("hotkeyMode") var hotkeyMode: String = "toggle"  // "toggle" or "hold"
     @AppStorage("maxHistoryCount") var maxHistoryCount: Int = 50
     @AppStorage("inputDeviceUID") var inputDeviceUID: String = ""  // empty = system default
+    @AppStorage("breezePausePreview") var breezePausePreview = false
+    @AppStorage("cohereStreaming") var cohereStreaming = false
+    @AppStorage("previewPunctuation") var previewPunctuation: Bool = false
     @AppStorage("enableTextRefinement") var enableTextRefinement: Bool = true
     @AppStorage("inputGainDB") var inputGainDB: Double = 0 {
         didSet {

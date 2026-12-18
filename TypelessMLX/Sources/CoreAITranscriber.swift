@@ -72,6 +72,22 @@ final class CoreAITranscriber {
 
     }
 
+    static var supportsPausePreview: Bool {
+        splitAssets(in: shortSplitDirectory) != nil
+    }
+
+    var previewReady: Bool { fastWorker?.isReady == true && fastWorker?.hasExited == false }
+
+    func startPreview(_ preview: @escaping (String) -> Void) -> BreezePreview? {
+        prewarmFastWorker()
+        guard let fastWorker, previewReady, !fastWorker.isBusy else { return nil }
+        return BreezePreview(worker: fastWorker, preview: preview)
+    }
+
+    func cancelPreview(_ worker: SpeechWorker) {
+        if fastWorker === worker && worker.isBusy { stopFastWorker() }
+    }
+
     func stopFastWorker() {
         fastWorker?.cancel()
         fastWorker = nil
@@ -264,24 +280,32 @@ final class SpeechWorker {
         }
     }
 
+    private let writer = DispatchQueue(label: "Typeless.SpeechWorker.input")
+    private var acceptsEmpty = false
+
     func transcribe(audioURL: URL, completion: @escaping (Result<String, Error>) -> Void) {
-        guard process.isRunning else {
-            isReady = false
+        request(["path": audioURL.path], completion: completion)
+    }
+
+    func request<T: Encodable>(_ payload: T, partial: Bool = false,
+                               completion: @escaping (Result<String, Error>) -> Void) {
+        guard process.isRunning, !isBusy else {
             completion(.failure(WorkerError.unavailable))
             return
         }
-        guard !isBusy else {
-            completion(.failure(WorkerError.unavailable))
-            return
-        }
+        acceptsEmpty = partial
         pending = completion
         armTimeout(seconds: requestTimeout)
-        do {
-            var data = try JSONEncoder().encode(["path": audioURL.path])
-            data.append(10)
-            try input.fileHandleForWriting.write(contentsOf: data)
-        } catch {
-            failAndStop()
+        let handle = input.fileHandleForWriting
+        // PCM packets can exceed a pipe buffer, especially during model startup.
+        writer.async { [weak self] in
+            do {
+                var data = try JSONEncoder().encode(payload)
+                data.append(10)
+                try handle.write(contentsOf: data)
+            } catch {
+                DispatchQueue.main.async { [weak self] in self?.failAndStop() }
+            }
         }
     }
 
@@ -290,8 +314,9 @@ final class SpeechWorker {
         deadline = nil
         pending = nil
         isReady = false
-        try? input.fileHandleForWriting.close()
         if process.isRunning { process.terminate() }
+        let handle = input.fileHandleForWriting
+        writer.async { try? handle.close() }
     }
 
     private func receive(_ response: Response) {
@@ -304,7 +329,7 @@ final class SpeechWorker {
         } else if let error = response.error {
             complete(.failure(NSError(domain: "SpeechWorker", code: 1,
                 userInfo: [NSLocalizedDescriptionKey: error])))
-        } else if let text = response.text, !text.isEmpty {
+        } else if let text = response.text, acceptsEmpty || !text.isEmpty {
             complete(.success(text))
         } else {
             complete(.failure(WorkerError.unavailable))

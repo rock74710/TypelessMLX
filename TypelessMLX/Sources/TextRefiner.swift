@@ -14,7 +14,7 @@ actor TextRefiner {
     private var session: LanguageModelSession?
     private let validator = PunctuationRefinementValidator()
 
-    private init() {}
+    init() {}
 
     func refine(_ text: String) async -> String {
         await refineDetailed(text).text
@@ -108,7 +108,7 @@ actor TextRefiner {
 actor TextRefiner {
     static let shared = TextRefiner()
 
-    private init() {}
+    init() {}
 
     func refine(_ text: String) async -> String { text }
 
