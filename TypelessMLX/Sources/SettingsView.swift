@@ -125,7 +125,9 @@ struct GeneralSettingsTab: View {
                         Text(language.displayName).tag(language.rawValue)
                     }
                 }
-                .disabled(appState.translationHotkeyKeyCode == HotkeyDefinition.translationDisabledKeyCode)
+                .onChange(of: appState.outputLanguageRaw) { _ in
+                    appState.assignDefaultTranslationHotkeyIfNeeded()
+                }
 
                 Picker("翻譯引擎", selection: $appState.translationEngineRaw) {
                     ForEach(TranslationEngineChoice.allCases, id: \.rawValue) { engine in

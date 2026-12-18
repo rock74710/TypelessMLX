@@ -168,6 +168,20 @@ public struct HotkeyDefinition: Equatable, Sendable {
         return keyCode
     }
 
+    /// Preference order for an automatically assigned translation hotkey.
+    /// Right-hand modifiers come first: they are the easiest to reach next to
+    /// the default Right Option dictation key.
+    public static let translationPreferenceOrder = [54, 61, 62, 60, 55, 58, 59, 56]
+
+    /// Suggests a translation hotkey when the user picks a target language and
+    /// has none assigned.  Never returns the dictation key.
+    public static func defaultTranslationKeyCode(primaryKeyCode: Int) -> Int {
+        for candidate in translationPreferenceOrder where candidate != primaryKeyCode {
+            if isSupportedKeyCode(candidate) { return candidate }
+        }
+        return translationDisabledKeyCode
+    }
+
     /// Returns the second hotkey's definition, or `nil` when it is disabled or
     /// conflicts with the dictation hotkey.
     public static func translationDefinition(forKeyCode keyCode: Int, primaryKeyCode: Int) -> HotkeyDefinition? {

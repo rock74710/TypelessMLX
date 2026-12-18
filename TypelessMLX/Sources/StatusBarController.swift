@@ -181,12 +181,6 @@ class StatusBarController {
             child.state = appState.outputLanguage == language ? .on : .off
             submenu.addItem(child)
         }
-        if appState.translationHotkeyDefinition == nil {
-            submenu.addItem(NSMenuItem.separator())
-            let note = NSMenuItem(title: "尚未設定翻譯快捷鍵", action: nil, keyEquivalent: "")
-            note.isEnabled = false
-            submenu.addItem(note)
-        }
         item.submenu = submenu
         return item
     }
@@ -210,6 +204,12 @@ class StatusBarController {
         guard let raw = sender.representedObject as? String else { return }
         appState.outputLanguage = OutputLanguage.from(rawValue: raw)
         logInfo("StatusBar", "Output language set to \(appState.outputLanguage.rawValue)")
+        if let assigned = appState.assignDefaultTranslationHotkeyIfNeeded() {
+            showNotification(
+                title: "已指派翻譯快捷鍵",
+                body: "\(assigned.displayName) → 翻譯成\(appState.outputLanguage.displayName)"
+            )
+        }
         updateMenu()
     }
 

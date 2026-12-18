@@ -110,6 +110,22 @@ class AppState: ObservableObject {
         set { outputLanguageRaw = newValue.rawValue }
     }
 
+    /// Choosing a target language with no translation hotkey would leave the
+    /// feature unreachable, so a usable key is assigned automatically.  Returns
+    /// the assigned hotkey so the caller can tell the user about it.
+    @discardableResult
+    func assignDefaultTranslationHotkeyIfNeeded() -> HotkeyDefinition? {
+        guard outputLanguage.requiresTranslation,
+              translationHotkeyKeyCode == HotkeyDefinition.translationDisabledKeyCode else {
+            return nil
+        }
+        let suggested = HotkeyDefinition.defaultTranslationKeyCode(primaryKeyCode: hotkeyKeyCode)
+        guard suggested != HotkeyDefinition.translationDisabledKeyCode else { return nil }
+        translationHotkeyKeyCode = suggested
+        logInfo("AppState", "Assigned default translation hotkey key code \(suggested)")
+        return HotkeyDefinition.definition(forKeyCode: suggested)
+    }
+
     var translationEngine: TranslationEngineChoice {
         get { TranslationEngineChoice.from(rawValue: translationEngineRaw) }
         set { translationEngineRaw = newValue.rawValue }
