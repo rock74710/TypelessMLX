@@ -8,11 +8,11 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-050 已提出翻譯輸出與語言切換提案，等待選案。
+目前工作: A-051 已完成日文／英文翻譯輸出與雙熱鍵切換，等待擁有者人工確認。
 
 已驗證: Cohere 2 已在本機 Core AI 轉錄短句。Breeze Core AI 可接收超過 30 秒的整份音檔，並回傳合併文字。
 
-下一步: 由 A-050 選定切換方式後再規劃實作。ANE 先驗證完整聽寫的速度、準確率、相容性與授權。A-026 的 origin、建置腳本及 LINE 驗證仍待處理。
+下一步: 擁有者確認 AC-6…AC-8（選單列、雙熱鍵、缺語言包）。ANE 先驗證完整聽寫的速度、準確率、相容性與授權。A-026 的 origin、建置腳本及 LINE 驗證仍待處理。
 
 封存紀錄: .agentflow/devlog.archive.md（A-001 至 A-008）。
 ---
@@ -930,3 +930,28 @@ Cohere 2B 的 Core AI 快取版延遲約為 MLX 的 166 倍。早期 Breeze 六�
 - Q-050-1: 日文與英文輸出是否仍要送標點整理？
 - Q-050-2: 翻譯失敗時貼原文還是不貼？
 - Q-050-3: 自訂詞彙替換是否套用於非中文輸出？
+
+---
+
+# → 詢問 / A-051 (schsu)
+
++ B+C 方案，然後讓使用者選要用apple translate還是用AFM
+
+## 設計與追蹤
+
+- 設計: [design.md](artifacts/A-051-translation-output/design.md)
+- 追蹤: [tracker.md](artifacts/A-051-translation-output/tracker.md)
+
+# → 回覆 / A-051
+
+已實作 B+C 方案與引擎選擇。主快捷鍵維持原文；新增可選的第二個修飾鍵作為翻譯鍵；輸出語言與翻譯引擎（Apple 系統翻譯／AFM）可從選單列與偏好設定切換；錄音指示器顯示 `中→日`。翻譯失敗一律貼原文並提示。預設全部關閉，升級後行為與 1.3.0 相同。
+
+已驗證：`swift build -c release` 通過；七個測試執行檔通過；`otool -L` 確認兩個框架皆為 weak 連結；打包後 App 啟動與結束正常。兩輪獨立審查共十二項發現全部修正，含一項阻塞（按住模式下輕觸另一修飾鍵會吃掉主鍵放開事件）。未驗證：實體按鍵、真實譯文、缺語言包行為。
+
+- 設計與追蹤: [design.md](artifacts/A-051-translation-output/design.md)、[tracker.md](artifacts/A-051-translation-output/tracker.md)
+- 審查: [review-report.md](artifacts/A-051-translation-output/review-report.md)
+
+## 開放問題
+
+- Q-051-1: 選單列選了日文／英文但未設定翻譯快捷鍵時，要不要自動指派一個預設鍵？
+- Q-051-2: 是否要納入 1.4.0 發布？

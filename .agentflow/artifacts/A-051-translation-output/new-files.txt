@@ -1,0 +1,393 @@
+import Foundation
+
+/// Why a translation did not reach the pasteboard.
+public enum TranslationFailure: String, Sendable {
+    /// No engine available on this machine.
+    case unavailable
+    /// The system translator has no language pack for this pair.
+    case notInstalled
+    /// The engine did not answer in time.
+    case timeout
+    /// Empty source text or empty engine output.
+    case emptyOutput
+    /// The engine returned the source text unchanged.
+    case notTranslated
+    /// The output still contains prompt text or a code fence.
+    case instructionLeak
+    /// The output is far too short or too long to be a translation.
+    case lengthOutOfRange
+    /// Any other engine error.
+    case failed
+}
+
+/// The result of one translation attempt.
+public struct TranslationOutcome: Sendable {
+    public let inputText: String
+    public let text: String
+    public let wasTranslated: Bool
+    public let failure: TranslationFailure?
+
+    public init(inputText: String, text: String, wasTranslated: Bool, failure: TranslationFailure? = nil) {
+        self.inputText = inputText
+        self.text = text
+        self.wasTranslated = wasTranslated
+        self.failure = failure
+    }
+
+    /// Keeps the original text, so a failure never drops the user's words.
+    public static func preservingInput(_ text: String, failure: TranslationFailure) -> TranslationOutcome {
+        TranslationOutcome(inputText: text, text: text, wasTranslated: false, failure: failure)
+    }
+
+    /// A short notice shown in the indicator and the history entry.
+    public var failureNote: String? {
+        switch failure {
+        case nil: return nil
+        case .unavailable: return "翻譯引擎不可用，已貼上原文。"
+        case .notInstalled: return "尚未安裝語言包，已貼上原文。"
+        case .timeout: return "翻譯逾時，已貼上原文。"
+        case .emptyOutput, .notTranslated, .instructionLeak, .lengthOutOfRange, .failed:
+            return "翻譯未通過檢查，已貼上原文。"
+        }
+    }
+}
+
+/// Checks engine output before it replaces the recognized text.
+///
+/// A language model can answer with a preamble, a code fence or the prompt
+/// itself.  Pasting that into the user's document is worse than pasting the
+/// original text, so every suspicious result is rejected.
+public struct TranslationResultValidator {
+    /// Accepted output length relative to the source length.
+    public static let minimumLengthRatio = 0.2
+    public static let maximumLengthRatio = 6.0
+
+    /// Short utterances expand far more than long ones, so the ratio rule only
+    /// applies once there is enough text for it to mean anything.
+    public static let minimumSourceLengthForRatio = 12
+
+    /// Markers that indicate a preamble.  They are only rejected at the start
+    /// of the output: the same words appear inside ordinary sentences.
+    private static let leadingLeakMarkers = [
+        "以下是",
+        "translate the",
+        "translation:",
+        "原文：",
+        "譯文："
+    ]
+
+    public struct Validation: Sendable {
+        public let text: String?
+        public let failure: TranslationFailure?
+
+        public var isValid: Bool { failure == nil }
+    }
+
+    public init() {}
+
+    public func validate(original: String, candidate: String) -> Validation {
+        let source = original.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !source.isEmpty else {
+            return Validation(text: nil, failure: .emptyOutput)
+        }
+
+        let cleaned = Self.stripWrappers(candidate)
+        guard !cleaned.isEmpty else {
+            return Validation(text: nil, failure: .emptyOutput)
+        }
+
+        let lowercased = cleaned.lowercased()
+        if lowercased.contains("```") {
+            return Validation(text: nil, failure: .instructionLeak)
+        }
+        for marker in Self.leadingLeakMarkers where lowercased.hasPrefix(marker) {
+            return Validation(text: nil, failure: .instructionLeak)
+        }
+
+        // Kanji-only Chinese can translate to identical Japanese, so short
+        // identical output is accepted; the pasted text is the same either way.
+        if cleaned == source {
+            guard source.count < Self.minimumSourceLengthForRatio else {
+                return Validation(text: nil, failure: .notTranslated)
+            }
+            return Validation(text: cleaned, failure: nil)
+        }
+
+        guard source.count >= Self.minimumSourceLengthForRatio else {
+            return Validation(text: cleaned, failure: nil)
+        }
+
+        let ratio = Double(cleaned.count) / Double(source.count)
+        guard ratio >= Self.minimumLengthRatio, ratio <= Self.maximumLengthRatio else {
+            return Validation(text: nil, failure: .lengthOutOfRange)
+        }
+
+        return Validation(text: cleaned, failure: nil)
+    }
+
+    /// Removes a surrounding code fence and one layer of matching quotes.
+    static func stripWrappers(_ text: String) -> String {
+        var lines = text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .components(separatedBy: .newlines)
+
+        if let first = lines.first, first.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+            lines.removeFirst()
+            if let last = lines.last, last.trimmingCharacters(in: .whitespaces) == "```" {
+                lines.removeLast()
+            }
+        }
+
+        var result = lines
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let pairs: [(Character, Character)] = [
+            ("\"", "\""), ("'", "'"), ("「", "」"), ("『", "』"), ("“", "”"), ("‘", "’")
+        ]
+        for (open, close) in pairs where result.count >= 2 {
+            if result.first == open, result.last == close {
+                result = String(result.dropFirst().dropLast())
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                break
+            }
+        }
+
+        return result
+    }
+}
+import Foundation
+import TypelessCoreAITextSupport
+
+#if canImport(Translation)
+import Translation
+#endif
+
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
+
+/// Translates a finished dictation result before it is pasted.
+///
+/// Every failure path returns the input text unchanged, so a translation
+/// problem never costs the user their words.
+actor TextTranslator {
+    static let shared = TextTranslator()
+
+    static let defaultTimeoutNanoseconds: UInt64 = 15_000_000_000
+
+    /// Used when the recognition language is "auto".  The shipped models
+    /// recognize Traditional Chinese.
+    static let defaultSourceLanguageCode = "zh-Hant"
+
+    private let validator = TranslationResultValidator()
+
+    init() {}
+
+    /// `AsyncTimeout` reports a thrown error and a timeout the same way, so the
+    /// engine result is wrapped to keep the two apart.
+    private enum EngineResult: Sendable {
+        case text(String)
+        case failed(TranslationFailure)
+    }
+
+    func translate(
+        _ text: String,
+        to target: OutputLanguage,
+        engine: TranslationEngineChoice,
+        sourceLanguageCode: String? = nil,
+        timeoutNanoseconds: UInt64 = defaultTimeoutNanoseconds
+    ) async -> TranslationOutcome {
+        guard target.requiresTranslation, let targetCode = target.localeLanguageCode else {
+            return TranslationOutcome(inputText: text, text: text, wasTranslated: false)
+        }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .preservingInput(text, failure: .emptyOutput)
+        }
+
+        let source = Self.normalizedSourceCode(sourceLanguageCode)
+        // Speaking the target language already produces the wanted output.
+        guard Locale.Language(identifier: source).languageCode?.identifier
+            != Locale.Language(identifier: targetCode).languageCode?.identifier else {
+            return TranslationOutcome(inputText: text, text: text, wasTranslated: false)
+        }
+        let start = Date()
+        let outcome: TranslationOutcome
+        switch engine {
+        case .appleTranslation:
+            outcome = await translateWithSystem(
+                text,
+                sourceCode: source,
+                targetCode: targetCode,
+                timeoutNanoseconds: timeoutNanoseconds
+            )
+        case .foundationModels:
+            outcome = await translateWithFoundationModels(
+                text,
+                target: target,
+                timeoutNanoseconds: timeoutNanoseconds
+            )
+        }
+
+        let ms = Int(Date().timeIntervalSince(start) * 1000)
+        if outcome.wasTranslated {
+            logInfo("TextTranslator", "\(engine.rawValue) → \(targetCode) in \(ms)ms, \(text.count)→\(outcome.text.count) chars")
+        } else {
+            logWarn("TextTranslator", "\(engine.rawValue) → \(targetCode) failed in \(ms)ms: \(outcome.failure?.rawValue ?? "unknown")")
+        }
+        return outcome
+    }
+
+    /// Recognition settings store BCP 47 identifiers such as `zh-TW`; the
+    /// translator expects a script-qualified Chinese tag.
+    static func normalizedSourceCode(_ code: String?) -> String {
+        guard let code, !code.isEmpty, code != "auto" else { return defaultSourceLanguageCode }
+        switch code {
+        case "zh-TW", "zh-HK", "zh-MO": return "zh-Hant"
+        case "zh-CN", "zh-SG": return "zh-Hans"
+        default: return code
+        }
+    }
+
+    // MARK: - Apple Translation
+
+    private func translateWithSystem(
+        _ text: String,
+        sourceCode: String,
+        targetCode: String,
+        timeoutNanoseconds: UInt64
+    ) async -> TranslationOutcome {
+        #if canImport(Translation)
+        guard #available(macOS 26, *) else {
+            return .preservingInput(text, failure: .unavailable)
+        }
+
+        let sourceLanguage = Locale.Language(identifier: sourceCode)
+        let targetLanguage = Locale.Language(identifier: targetCode)
+
+        switch await LanguageAvailability().status(from: sourceLanguage, to: targetLanguage) {
+        case .installed:
+            break
+        case .supported:
+            // The pack can only be downloaded from the system translation UI.
+            return .preservingInput(text, failure: .notInstalled)
+        case .unsupported:
+            return .preservingInput(text, failure: .unavailable)
+        @unknown default:
+            return .preservingInput(text, failure: .unavailable)
+        }
+
+        // A session is built per request: a cached one could still be running a
+        // request that timed out, and these types are not documented as safe
+        // for concurrent use.
+        let session = TranslationSession(installedSource: sourceLanguage, target: targetLanguage)
+        let result: EngineResult? = await AsyncTimeout.run(timeoutNanoseconds: timeoutNanoseconds) {
+            do {
+                return .text(try await session.translate(text).targetText)
+            } catch let error {
+                if case TranslationError.notInstalled = error { return .failed(.notInstalled) }
+                logWarn("TextTranslator", "System translation failed: \(error.localizedDescription)")
+                return .failed(.failed)
+            }
+        }
+        guard let result else {
+            return .preservingInput(text, failure: .timeout)
+        }
+        guard case .text(let translated) = result else {
+            if case .failed(let failure) = result { return .preservingInput(text, failure: failure) }
+            return .preservingInput(text, failure: .failed)
+        }
+
+        let validation = validator.validate(original: text, candidate: translated)
+        guard let accepted = validation.text else {
+            return .preservingInput(text, failure: validation.failure ?? .failed)
+        }
+        return TranslationOutcome(inputText: text, text: accepted, wasTranslated: true)
+        #else
+        return .preservingInput(text, failure: .unavailable)
+        #endif
+    }
+
+    // MARK: - Foundation Models
+
+    private func translateWithFoundationModels(
+        _ text: String,
+        target: OutputLanguage,
+        timeoutNanoseconds: UInt64
+    ) async -> TranslationOutcome {
+        #if canImport(FoundationModels)
+        guard #available(macOS 26, *) else {
+            return .preservingInput(text, failure: .unavailable)
+        }
+        guard case .available = SystemLanguageModel.default.availability else {
+            return .preservingInput(text, failure: .unavailable)
+        }
+
+        // One session per request keeps the transcript from growing with every
+        // dictation, which would slow the model down and eventually overflow it.
+        let session = LanguageModelSession()
+
+        let languageName = target == .japanese ? "Japanese" : "English"
+        let prompt = """
+        Translate the text below into \(languageName).
+        Output the translation only. No preface, no notes, no quotation marks, no code block.
+        Keep names, numbers and units exact.
+
+        \(text)
+        """
+
+        let result: EngineResult? = await AsyncTimeout.run(timeoutNanoseconds: timeoutNanoseconds) { [session] in
+            do {
+                return .text(try await session.respond(to: prompt).content)
+            } catch let error {
+                logWarn("TextTranslator", "Foundation Models translation failed: \(error.localizedDescription)")
+                return .failed(.failed)
+            }
+        }
+        guard let result else {
+            return .preservingInput(text, failure: .timeout)
+        }
+        guard case .text(let response) = result else {
+            if case .failed(let failure) = result { return .preservingInput(text, failure: failure) }
+            return .preservingInput(text, failure: .failed)
+        }
+
+        let validation = validator.validate(original: text, candidate: response)
+        guard let accepted = validation.text else {
+            return .preservingInput(text, failure: validation.failure ?? .failed)
+        }
+        return TranslationOutcome(inputText: text, text: accepted, wasTranslated: true)
+        #else
+        return .preservingInput(text, failure: .unavailable)
+        #endif
+    }
+
+    // MARK: - Availability for the settings UI
+
+    /// Whether the selected engine can translate into `target` right now.
+    nonisolated static func availabilityNote(
+        for target: OutputLanguage,
+        engine: TranslationEngineChoice
+    ) -> String? {
+        guard target.requiresTranslation else { return nil }
+        switch engine {
+        case .appleTranslation:
+            #if canImport(Translation)
+            if #available(macOS 26, *) { return nil }
+            return "系統翻譯需要 macOS 26 或更新版本。"
+            #else
+            return "此版本未連結系統翻譯框架。"
+            #endif
+        case .foundationModels:
+            #if canImport(FoundationModels)
+            if #available(macOS 26, *) {
+                if case .available = SystemLanguageModel.default.availability { return nil }
+                return "Apple Intelligence 目前不可用，請改用系統翻譯。"
+            }
+            return "Apple Intelligence 需要 macOS 26 或更新版本。"
+            #else
+            return "此版本未連結 Apple Intelligence 框架。"
+            #endif
+        }
+    }
+}
