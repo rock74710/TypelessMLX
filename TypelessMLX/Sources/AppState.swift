@@ -5,6 +5,7 @@ import TypelessCoreAIHotkeySupport
 import TypelessCoreAISpeechBackendPolicy
 import TypelessCoreAIWorkflowSupport
 import TypelessCoreAIAudioTapSupport
+import TypelessCoreAITextSupport
 
 enum AppStatus: String {
     case idle = "待機中"
@@ -57,6 +58,12 @@ class AppState: ObservableObject {
                 hotkeyKeyCode = HotkeyDefinition.defaultDefinition.keyCode
                 return
             }
+            // A second hotkey may not reuse the dictation key.
+            let sanitized = HotkeyDefinition.sanitizedTranslationKeyCode(
+                translationHotkeyKeyCode,
+                primaryKeyCode: hotkeyKeyCode
+            )
+            if sanitized != translationHotkeyKeyCode { translationHotkeyKeyCode = sanitized }
         }
     }
     @AppStorage("language") var language: String = "auto"
@@ -78,10 +85,49 @@ class AppState: ObservableObject {
     }
     @AppStorage("enableVocabularyReplacements") var enableVocabularyReplacements: Bool = true
     @AppStorage("removeFillers") var removeFillers: Bool = false
+    // Translation output (A-051).  Defaults keep the 1.3.0 behavior.
+    @AppStorage("outputLanguage") var outputLanguageRaw: String = OutputLanguage.source.rawValue
+    @AppStorage("translationEngine") var translationEngineRaw: String = TranslationEngineChoice.appleTranslation.rawValue
+    @AppStorage("translationHotkeyKeyCode") var translationHotkeyKeyCode: Int = HotkeyDefinition.translationDisabledKeyCode {
+        didSet {
+            let sanitized = HotkeyDefinition.sanitizedTranslationKeyCode(
+                translationHotkeyKeyCode,
+                primaryKeyCode: hotkeyKeyCode
+            )
+            guard sanitized != translationHotkeyKeyCode else { return }
+            logWarn(
+                "AppState",
+                "Rejected translation hotkey key code \(translationHotkeyKeyCode); disabling the translation hotkey"
+            )
+            translationHotkeyKeyCode = sanitized
+        }
+    }
+
+    /// The language the next dictation pastes in when the translation hotkey
+    /// is used.  `source` means no translation at all.
+    var outputLanguage: OutputLanguage {
+        get { OutputLanguage.from(rawValue: outputLanguageRaw) }
+        set { outputLanguageRaw = newValue.rawValue }
+    }
+
+    var translationEngine: TranslationEngineChoice {
+        get { TranslationEngineChoice.from(rawValue: translationEngineRaw) }
+        set { translationEngineRaw = newValue.rawValue }
+    }
+
     /// The complete, validated hotkey description shared by the settings UI,
     /// event monitor and status-bar menu.
     var hotkeyDefinition: HotkeyDefinition {
         HotkeyDefinition.sanitizedDefinition(forKeyCode: hotkeyKeyCode)
+    }
+
+    /// The optional second hotkey that pastes a translation.  `nil` when the
+    /// user has not assigned one.
+    var translationHotkeyDefinition: HotkeyDefinition? {
+        HotkeyDefinition.translationDefinition(
+            forKeyCode: translationHotkeyKeyCode,
+            primaryKeyCode: hotkeyKeyCode
+        )
     }
 
     static let availableModels: [SpeechModel] = [

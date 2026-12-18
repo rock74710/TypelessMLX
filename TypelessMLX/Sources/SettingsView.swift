@@ -112,6 +112,55 @@ struct GeneralSettingsTab: View {
                 }
             }
 
+            Section("翻譯輸出") {
+                Picker("翻譯快捷鍵", selection: $appState.translationHotkeyKeyCode) {
+                    Text("停用").tag(HotkeyDefinition.translationDisabledKeyCode)
+                    ForEach(availableTranslationHotkeys, id: \.keyCode) { definition in
+                        Text(definition.displayName).tag(definition.keyCode)
+                    }
+                }
+
+                Picker("輸出語言", selection: $appState.outputLanguageRaw) {
+                    ForEach(OutputLanguage.allCases, id: \.rawValue) { language in
+                        Text(language.displayName).tag(language.rawValue)
+                    }
+                }
+                .disabled(appState.translationHotkeyKeyCode == HotkeyDefinition.translationDisabledKeyCode)
+
+                Picker("翻譯引擎", selection: $appState.translationEngineRaw) {
+                    ForEach(TranslationEngineChoice.allCases, id: \.rawValue) { engine in
+                        Text(engine.displayName).tag(engine.rawValue)
+                    }
+                }
+                .disabled(!appState.outputLanguage.requiresTranslation)
+
+                Text(appState.translationEngine.detail)
+                    .font(.caption).foregroundColor(.secondary)
+
+                if let note = TextTranslator.availabilityNote(
+                    for: appState.outputLanguage,
+                    engine: appState.translationEngine
+                ) {
+                    Text(note).font(.caption).foregroundColor(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if appState.translationEngine == .appleTranslation,
+                   appState.outputLanguage.requiresTranslation {
+                    Button("開啟系統翻譯語言設定") {
+                        openTranslationLanguageSettings()
+                    }
+                    .buttonStyle(.link)
+                    Text("系統翻譯需要先下載語言包。缺少語言包時會貼上原文。")
+                        .font(.caption).foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Text("主快捷鍵永遠輸出原文；翻譯快捷鍵輸出上方選擇的語言。")
+                    .font(.caption).foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             Section("錄音裝置") {
                 Picker("輸入裝置", selection: $appState.inputDeviceUID) {
                     Text("系統預設").tag("")
@@ -178,6 +227,22 @@ struct GeneralSettingsTab: View {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"
         return "\(version) (build \(build))"
+    }
+
+    /// The dictation hotkey is excluded, so one key never means two things.
+    private var availableTranslationHotkeys: [HotkeyDefinition] {
+        HotkeyDefinition.supportedDefinitions.filter { $0.keyCode != appState.hotkeyKeyCode }
+    }
+
+    private func openTranslationLanguageSettings() {
+        let candidates = [
+            "x-apple.systempreferences:com.apple.Localization-Settings.extension",
+            "x-apple.systempreferences:com.apple.preference.general"
+        ]
+        for candidate in candidates {
+            if let url = URL(string: candidate), NSWorkspace.shared.open(url) { return }
+        }
+        logWarn("Settings", "Could not open the system translation language settings")
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {

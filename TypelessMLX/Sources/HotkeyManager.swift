@@ -4,6 +4,13 @@ import TypelessCoreAIHotkeySupport
 import TypelessCoreAIWorkflowSupport
 import TypelessCoreAITextSupport
 
+/// What a modifier press means.  The dictation hotkey always pastes the
+/// recognized text; the translation hotkey pastes the selected language.
+enum HotkeyRole {
+    case dictation
+    case translation
+}
+
 class HotkeyManager {
     static let shared = HotkeyManager()
 
@@ -25,8 +32,15 @@ class HotkeyManager {
     private var pendingLinePasteTimeout: DispatchWorkItem?
     private let lock = NSLock()
     private var isProcessing = false
-    private var hotkeyIsPressed = false
-    private var lastHotkeyKeyCode: Int?
+    /// Which hotkey modifiers are currently held, by key code.  Shared state
+    /// would let one hotkey swallow the other hotkey's release event.
+    private var pressedHotkeyKeyCodes: Set<Int> = []
+    /// Which hotkey started the task in progress.  A second hotkey press from
+    /// the other role is ignored while this one runs.
+    private var activeHotkeyRole: HotkeyRole?
+    private var taskOutputLanguage: OutputLanguage = .source
+    private var taskTranslationEngine: TranslationEngineChoice = .appleTranslation
+    private var taskSourceBadge = "原"
     private var hotkeyCaptureIsActive = false
     private var holdHotkeyState = HoldHotkeyState()
     private let lifecycle = DictationLifecycle()
@@ -84,8 +98,7 @@ class HotkeyManager {
         lock.lock()
         hotkeyCaptureIsActive = active
         if active {
-            hotkeyIsPressed = false
-            lastHotkeyKeyCode = nil
+            pressedHotkeyKeyCodes.removeAll()
         }
         lock.unlock()
     }
@@ -112,9 +125,18 @@ class HotkeyManager {
     private func handleFlagsChanged(_ event: NSEvent) {
         guard let appState = appState else { return }
 
-        let definition = appState.hotkeyDefinition
         let keyCode = Int(event.keyCode)
-        guard keyCode == definition.keyCode else { return }
+        let definition: HotkeyDefinition
+        let role: HotkeyRole
+        if keyCode == appState.hotkeyDefinition.keyCode {
+            definition = appState.hotkeyDefinition
+            role = .dictation
+        } else if let translation = appState.translationHotkeyDefinition, keyCode == translation.keyCode {
+            definition = translation
+            role = .translation
+        } else {
+            return
+        }
 
         let modifierState = HotkeyModifierState(
             eventModifierFlagsRawValue: event.modifierFlags.rawValue
@@ -127,34 +149,45 @@ class HotkeyManager {
             lock.unlock()
             return
         }
-        if lastHotkeyKeyCode != definition.keyCode {
-            lastHotkeyKeyCode = definition.keyCode
-            hotkeyIsPressed = false
-        }
         // A flagsChanged monitor can receive duplicate state notifications
         // when multiple modifier keys are held.  Only one transition per
-        // physical press/release may affect dictation.
-        guard hotkeyIsPressed != isKeyPressed else {
+        // physical press/release may affect dictation.  The state is kept per
+        // key code, so tapping one hotkey cannot swallow the other's release.
+        let wasPressed = pressedHotkeyKeyCodes.contains(definition.keyCode)
+        guard wasPressed != isKeyPressed else {
             lock.unlock()
             return
         }
-        hotkeyIsPressed = isKeyPressed
+        if isKeyPressed {
+            pressedHotkeyKeyCodes.insert(definition.keyCode)
+        } else {
+            pressedHotkeyKeyCodes.remove(definition.keyCode)
+        }
         lock.unlock()
 
         DispatchQueue.main.async {
             if let pending = self.pendingLinePaste {
-                if isKeyPressed { self.confirmPendingLinePaste(pending.id) }
+                // Only the hotkey that produced this text confirms it, matching
+                // the "press the hotkey again" prompt shown in the indicator.
+                self.lock.lock()
+                let owningRole = self.activeHotkeyRole ?? .dictation
+                self.lock.unlock()
+                if isKeyPressed, role == owningRole { self.confirmPendingLinePaste(pending.id) }
                 return
             }
             self.lock.lock()
             let currentlyRecording = self.isRecording
             let processing = self.isProcessing
+            let activeRole = self.activeHotkeyRole
             self.lock.unlock()
+
+            // While one hotkey owns a task, the other must not interfere.
+            if let activeRole, activeRole != role, currentlyRecording || processing { return }
 
             if mode == "hold" {
                 // Hold-to-talk: press=start, release=stop
                 if isKeyPressed && !currentlyRecording && !processing {
-                    self.startRecording(forHold: true)
+                    self.startRecording(role: role, forHold: true)
                 } else if !isKeyPressed {
                     let action = self.holdHotkeyState.release()
                     if action == .cancelPreparation {
@@ -167,7 +200,7 @@ class HotkeyManager {
                 // Toggle mode: each key-down toggles
                 if isKeyPressed {  // key-down event
                     if !currentlyRecording && !processing {
-                        self.startRecording()
+                        self.startRecording(role: role)
                     } else if currentlyRecording {
                         self.stopRecordingAndTranscribe()
                     }
@@ -177,7 +210,7 @@ class HotkeyManager {
         }
     }
 
-    private func startRecording(forHold: Bool = false) {
+    private func startRecording(role: HotkeyRole = .dictation, forHold: Bool = false) {
         guard let appState, appState.status == .idle else { return }
         lock.lock()
         guard !isRecording && !isProcessing else { lock.unlock(); return }
@@ -186,7 +219,13 @@ class HotkeyManager {
             return
         }
         isProcessing = true
+        activeHotkeyRole = role
         lock.unlock()
+        // Target language and engine are fixed when recording starts, so
+        // changing a setting mid-task cannot alter the running dictation.
+        taskOutputLanguage = role == .translation ? appState.outputLanguage : .source
+        taskTranslationEngine = appState.translationEngine
+        taskSourceBadge = Self.sourceBadge(forRecognitionLanguage: appState.language)
         let id = lifecycle.begin()
         taskDuration = 0
         taskStopTime = nil
@@ -390,6 +429,21 @@ class HotkeyManager {
         lifecycle.transition(id, to: .refining)
         appState.setStatus(.refining)
         let (substituted, beforeRefinement) = prepareText(raw, appState)
+        // A translated result replaces punctuation refinement: the refiner
+        // validates Chinese word order and would reject every translation.
+        if taskOutputLanguage.requiresTranslation {
+            clearPreview()
+            translateAndDeliver(
+                raw: raw,
+                substituted: substituted,
+                source: beforeRefinement,
+                target: taskOutputLanguage,
+                engine: taskTranslationEngine,
+                sourceLanguageCode: taskLanguage,
+                id: id
+            )
+            return
+        }
         let match = appState.previewPunctuation ? previewResult.flatMap {
             PreviewPunctuation.Match($0, final: beforeRefinement)
         } : nil
@@ -422,6 +476,41 @@ class HotkeyManager {
                 }
             }
         } else { finish(beforeRefinement) }
+    }
+
+    /// Runs the selected translation engine, then delivers the result.  Any
+    /// failure delivers the untranslated text with a short notice.
+    private func translateAndDeliver(
+        raw: String,
+        substituted: String,
+        source: String,
+        target: OutputLanguage,
+        engine: TranslationEngineChoice,
+        sourceLanguageCode: String?,
+        id: UUID
+    ) {
+        if appState?.showFloatingOverlay == true {
+            showOverlay(text: "翻譯成\(target.displayName)…按 Esc 取消", isRecording: false)
+        }
+        refinementTask = Task { [weak self] in
+            let outcome = await TextTranslator.shared.translate(
+                source,
+                to: target,
+                engine: engine,
+                sourceLanguageCode: sourceLanguageCode
+            )
+            guard !Task.isCancelled, let self else { return }
+            await MainActor.run {
+                guard self.lifecycle.isCurrent(id), self.lifecycle.phase == .refining else { return }
+                self.deliver(
+                    raw: raw,
+                    substituted: substituted,
+                    final: outcome.text,
+                    id: id,
+                    note: outcome.failureNote
+                )
+            }
+        }
     }
 
     private func deliver(raw: String, substituted: String, final: String, id: UUID, note: String? = nil) {
@@ -555,6 +644,8 @@ class HotkeyManager {
         taskGainChanges = entry.gainChanges ?? [taskGainDB]
         taskModel = AppState.availableModels.first { $0.id == entry.model } ?? appState.selectedModel
         taskLanguage = appState.language == "auto" ? nil : appState.language
+        // A retry from history reproduces the recognized text, not a translation.
+        taskOutputLanguage = .source
         lock.lock(); isProcessing = true; lock.unlock()
         prepareBackend(id) { [weak self] in self?.recognize(id) }
     }
@@ -623,9 +714,20 @@ class HotkeyManager {
         let routing = Date().timeIntervalSince(routed)
         logInfo("HotkeyManager", "Final result telemetry: model=\(taskModel?.id ?? "") keyUpToFinal=\(String(format: "%.3f", total))s routing=\(String(format: "%.3f", routing))s gainDB=\(taskGainDB)")
     }
+    /// One character naming the recognition language, for the indicator badge.
+    static func sourceBadge(forRecognitionLanguage code: String) -> String {
+        if code.hasPrefix("ja") { return "日" }
+        if code.hasPrefix("en") { return "英" }
+        if code.hasPrefix("ko") { return "韓" }
+        return "中"
+    }
+
     private func showOverlay(text: String, isRecording: Bool) {
-        overlay?.show(text: text, isRecording: isRecording)
-        overlay?.updateLiveText(text)
+        let labelled = taskOutputLanguage.requiresTranslation
+            ? "\(taskSourceBadge)→\(taskOutputLanguage.shortBadge) · \(text)"
+            : text
+        overlay?.show(text: labelled, isRecording: isRecording)
+        overlay?.updateLiveText(labelled)
     }
     private func clearAudioHandlers() {
         AudioRecorder.shared.audioLevelHandler = nil
@@ -654,7 +756,10 @@ class HotkeyManager {
         clearPreview()
         lock.lock()
         isRecording = false; isProcessing = false; recordingStartTime = nil
+        activeHotkeyRole = nil
         lock.unlock()
+        taskOutputLanguage = .source
+        taskSourceBadge = "原"
         pendingLinePasteTimeout?.cancel()
         pendingLinePasteTimeout = nil
         pendingLinePaste?.confirmation.cancel()

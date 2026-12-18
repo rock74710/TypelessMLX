@@ -9,6 +9,7 @@ let package = Package(
     targets: [
         .target(name: "TypelessCoreAITextSupport", path: "TypelessMLX/TextSupport"),
         .executableTarget(name: "TypelessCoreAIGainAndTextTests", dependencies: ["TypelessCoreAIAudioTapSupport", "TypelessCoreAITextSupport"], path: "TypelessMLX/Tests/GainAndText"),
+        .executableTarget(name: "TypelessCoreAITranslationTests", dependencies: ["TypelessCoreAITextSupport"], path: "TypelessMLX/Tests/Translation"),
         .target(name: "TypelessCoreAIWorkflowSupport", path: "TypelessMLX/WorkflowSupport"),
         .executableTarget(name: "TypelessCoreAIWorkflowTests", dependencies: ["TypelessCoreAIWorkflowSupport"], path: "TypelessMLX/Tests/Workflow"),
         .target(
@@ -43,7 +44,10 @@ let package = Package(
                 .linkedFramework("Carbon"),
                 .linkedFramework("ServiceManagement"),
                 .linkedFramework("UserNotifications"),
-                .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "FoundationModels"])
+                .unsafeFlags([
+                    "-Xlinker", "-weak_framework", "-Xlinker", "FoundationModels",
+                    "-Xlinker", "-weak_framework", "-Xlinker", "Translation"
+                ])
             ]
         ),
         .executableTarget(

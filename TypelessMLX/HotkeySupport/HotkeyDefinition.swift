@@ -155,6 +155,27 @@ public struct HotkeyDefinition: Equatable, Sendable {
         definition(forKeyCode: keyCode) != nil
     }
 
+    /// Stored when no second hotkey is assigned.  Zero is never a supported
+    /// modifier key code, so it cannot collide with a real assignment.
+    public static let translationDisabledKeyCode = 0
+
+    /// The translation hotkey is optional and must stay distinct from the
+    /// dictation hotkey, otherwise one physical press would mean two things.
+    public static func sanitizedTranslationKeyCode(_ keyCode: Int, primaryKeyCode: Int) -> Int {
+        guard isSupportedKeyCode(keyCode), keyCode != primaryKeyCode else {
+            return translationDisabledKeyCode
+        }
+        return keyCode
+    }
+
+    /// Returns the second hotkey's definition, or `nil` when it is disabled or
+    /// conflicts with the dictation hotkey.
+    public static func translationDefinition(forKeyCode keyCode: Int, primaryKeyCode: Int) -> HotkeyDefinition? {
+        let sanitized = sanitizedTranslationKeyCode(keyCode, primaryKeyCode: primaryKeyCode)
+        guard sanitized != translationDisabledKeyCode else { return nil }
+        return definition(forKeyCode: sanitized)
+    }
+
     public static func unsupportedKeyMessage(forKeyCode keyCode: Int) -> String {
         if keyCode == capsLockKeyCode {
             return "不支援 Caps Lock，請選擇 Option、Command、Control 或 Shift"

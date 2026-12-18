@@ -3,6 +3,7 @@ import SwiftUI
 import Combine
 import UserNotifications
 import TypelessCoreAIHotkeySupport
+import TypelessCoreAITextSupport
 
 class StatusBarController {
     private var statusItem: NSStatusItem
@@ -126,6 +127,20 @@ class StatusBarController {
         hintItem.isEnabled = false
         menu.addItem(hintItem)
 
+        if let translation = appState.translationHotkeyDefinition {
+            let translationHint = NSMenuItem(
+                title: "\(translation.displayName) → 翻譯成\(appState.outputLanguage.displayName)",
+                action: nil,
+                keyEquivalent: ""
+            )
+            translationHint.isEnabled = false
+            menu.addItem(translationHint)
+        }
+
+        menu.addItem(NSMenuItem.separator())
+        menu.addItem(outputLanguageMenuItem())
+        menu.addItem(translationEngineMenuItem())
+
         // Last transcription
         if let lastEntry = appState.history.first {
             menu.addItem(NSMenuItem.separator())
@@ -153,6 +168,56 @@ class StatusBarController {
         menu.addItem(quitItem)
 
         self.statusItem.menu = menu
+    }
+
+    /// Lets the user switch the translation target without opening settings.
+    private func outputLanguageMenuItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "輸出語言：\(appState.outputLanguage.displayName)", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        for language in OutputLanguage.allCases {
+            let child = NSMenuItem(title: language.displayName, action: #selector(selectOutputLanguage(_:)), keyEquivalent: "")
+            child.target = self
+            child.representedObject = language.rawValue
+            child.state = appState.outputLanguage == language ? .on : .off
+            submenu.addItem(child)
+        }
+        if appState.translationHotkeyDefinition == nil {
+            submenu.addItem(NSMenuItem.separator())
+            let note = NSMenuItem(title: "尚未設定翻譯快捷鍵", action: nil, keyEquivalent: "")
+            note.isEnabled = false
+            submenu.addItem(note)
+        }
+        item.submenu = submenu
+        return item
+    }
+
+    private func translationEngineMenuItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "翻譯引擎：\(appState.translationEngine.displayName)", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        for engine in TranslationEngineChoice.allCases {
+            let child = NSMenuItem(title: engine.displayName, action: #selector(selectTranslationEngine(_:)), keyEquivalent: "")
+            child.target = self
+            child.representedObject = engine.rawValue
+            child.state = appState.translationEngine == engine ? .on : .off
+            child.toolTip = engine.detail
+            submenu.addItem(child)
+        }
+        item.submenu = submenu
+        return item
+    }
+
+    @objc private func selectOutputLanguage(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String else { return }
+        appState.outputLanguage = OutputLanguage.from(rawValue: raw)
+        logInfo("StatusBar", "Output language set to \(appState.outputLanguage.rawValue)")
+        updateMenu()
+    }
+
+    @objc private func selectTranslationEngine(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String else { return }
+        appState.translationEngine = TranslationEngineChoice.from(rawValue: raw)
+        logInfo("StatusBar", "Translation engine set to \(appState.translationEngine.rawValue)")
+        updateMenu()
     }
 
     @objc private func openAccessibilitySettings() {
