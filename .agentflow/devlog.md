@@ -8,11 +8,11 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-051 已完成日文／英文翻譯輸出與雙熱鍵切換，等待擁有者人工確認。
+目前工作: A-052 已發布 TypelessCoreAI v1.4.0（build 9）翻譯輸出。
 
 已驗證: Cohere 2 已在本機 Core AI 轉錄短句。Breeze Core AI 可接收超過 30 秒的整份音檔，並回傳合併文字。
 
-下一步: 擁有者確認 AC-6…AC-8（選單列、雙熱鍵、缺語言包）。ANE 先驗證完整聽寫的速度、準確率、相容性與授權。A-026 的 origin、建置腳本及 LINE 驗證仍待處理。
+下一步: 擁有者實機確認翻譯快捷鍵、譯文與缺語言包行為。ANE 先驗證完整聽寫的速度、準確率、相容性與授權。A-026 的 origin、建置腳本及 LINE 驗證仍待處理。
 
 封存紀錄: .agentflow/devlog.archive.md（A-001 至 A-008）。
 ---
@@ -955,3 +955,26 @@ Cohere 2B 的 Core AI 快取版延遲約為 MLX 的 166 倍。早期 Breeze 六�
 
 - Q-051-1: 選單列選了日文／英文但未設定翻譯快捷鍵時，要不要自動指派一個預設鍵？
 - Q-051-2: 是否要納入 1.4.0 發布？
+
+---
+
+# → 詢問 / A-052 (schsu)
+
++ 1. 要 2.要 ，準備好就可以發佈了
+
+答覆 Q-051-1：選了翻譯語言但未設定快捷鍵時，自動指派一個預設鍵。
+答覆 Q-051-2：納入 1.4.0 發布。並授權發布。
+
+# → 回覆 / A-052
+
+[GitHub 最新版](https://github.com/rock74710/TypelessCoreAI/releases/tag/v1.4.0)。公開 main 與 v1.4.0 標籤同為 d53b3e2。已核對上傳 DMG 的 SHA-256 與本機一致（e4147da9…）。Developer ID 簽章通過 `codesign --verify --deep --strict`，七組測試通過，公開樹另行 `swift build -c release` 驗證無漏檔。未公證。
+
+Q-051-1 已實作：在選單列或偏好設定選擇日文／英文而尚未設定翻譯快捷鍵時，App 自動指派偏好順序中第一個未被佔用的修飾鍵（預設 Right Command）並通知。新增四項鍵碼測試。
+
+本機分支已推上 origin（舊 TypelessMLX 遠端）；公開 repo 沿用既有做法累加一個 squash commit，未 force push。
+
+未驗證：實體按鍵、真實譯文、缺語言包行為。
+
+## 開放問題
+
+- Q-052-1: 是否要為 1.4.0 申請 Apple 公證？
