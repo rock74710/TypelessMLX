@@ -8,11 +8,11 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-036 已完成 Cohere MLX 版 App 建置及 Qwen3-ASR-0.6B 混合實測。
+目前工作: A-050 已提出翻譯輸出與語言切換提案，等待選案。
 
 已驗證: Cohere 2 已在本機 Core AI 轉錄短句。Breeze Core AI 可接收超過 30 秒的整份音檔，並回傳合併文字。
 
-下一步: ANE 先驗證完整聽寫的速度、準確率、相容性與授權。A-026 的 origin、建置腳本及 LINE 驗證仍待處理。
+下一步: 由 A-050 選定切換方式後再規劃實作。ANE 先驗證完整聽寫的速度、準確率、相容性與授權。A-026 的 origin、建置腳本及 LINE 驗證仍待處理。
 
 封存紀錄: .agentflow/devlog.archive.md（A-001 至 A-008）。
 ---
@@ -789,4 +789,144 @@ Cohere 2B 的 Core AI 快取版延遲約為 MLX 的 166 倍。早期 Breeze 六�
 
 # → 詢問 / A-037 (schsu)
 
-+
++ 評估 X 貼文的 240 毫秒語音令牌、Gemma KV 快取與 Irodori-TTS，請與 Claude Code 討論。
+
+# → 回覆 / A-037
+
+[評估與測試設計](../docs/explain/2026-12-18-streaming-asr.html)。建議先測 Apple 串流辨識與 WAV 備援。Claude Code 提醒要等尾段完成。首輪無法讀取共用規則，第二輪已提供原文。僅技術討論，未變更 App 或測速。保留 Q-026-1、Q-026-2。
+
+---
+
+# → 詢問 / A-038 (schsu)
+
++ 目前我們現在LLM是用AFM在做呢
+
+# → 回覆 / A-038
+
+[AFM 在聽寫流程中的角色](../docs/explain/2026-12-18-afm.html)。已核對原始碼。先保留 AFM 全句補標點，分段測量延遲。未修改程式或測速。
+
+---
+
+# → 詢問 / A-039 (schsu)
+
++ 你與claude code 討論後，試做看看
+
+# → 回覆 / A-039
+
+[試用方式與實測](../docs/explain/2026-12-18-afm-preview.html)。試用版 build/AFM-Preview/TypelessCoreAI.app 預設關閉預先整理。六組測試、Release 及簽章通過。固定文字三輪尾句中位數 443 ms，全文 676 ms。未測放鍵到貼上。保留 Q-026-1、Q-026-2。
+
+---
+
+# → 詢問 / A-040 (schsu)
+
++ 還原 Cohere 2B。改用上游公開連結，缺少模型時可一鍵下載。
+
+# → 回覆 / A-040
+
+[使用與驗證](../docs/explain/2026-12-18-cohere-download.html)。build/Cohere-Download/TypelessCoreAI.app 已簽章。兩個 Python 環境都通過中文辨識。未操作 GUI 或發布。保留 Q-026-1、Q-026-2。
+
+---
+
+# → 詢問 / A-041 (schsu)
+
++ 畫出模型與模型之間的處理流程。
+
+# → 回覆 / A-041
+
+[聽寫流程圖](../docs/explain/2026-12-18-model-flow.html)。可切換正式辨識引擎及各項文字處理。已驗證範例切換。未改動 App。
+
+---
+
+# → 詢問 / A-042 (schsu)
+
++ 所以你可以派agent完成後面三個工作嗎？
+
+# → 回覆 / A-042
+
+[試用及測試結果](../docs/explain/2026-12-18-cohere-stream-kv.html)。三位代理因本機執行工具路徑失效無法寫檔。主持端採用代理提供的設計與排程草稿完成整合。240 毫秒排程與 Cohere 分段辨識已加入實驗版。Qwen3-ASR 28 層 KV 寫入測試通過，AFM 無公開寫入介面。保留 Q-026-1、Q-026-2。
+
+---
+
+# → 詢問 / A-043 (schsu)
+
++ 我問一個問題，breeze 可以做嗎？
+
+# → 回覆 / A-043
+
+[Breeze 串流可行性](../docs/explain/2026-12-18-breeze-streaming.html)。可試做停頓分段。現有 KV 僅用於同一段解碼。尚未實測或改動 Breeze。
+
+---
+
+# → 詢問 / A-044 (schsu)
+
++ 一樣先試做
+
+# → 回覆 / A-044
+
+[Breeze 試用與實測](../docs/explain/2026-12-18-breeze-preview.html)。已測暖機後實時重播、AFM 文字合併、Release、六組測試及簽章。保留完整錄音定稿。未測實體麥克風或 ANE。保留 Q-026-1、Q-026-2。
+
+---
+
+# → 詢問 / A-045 (schsu)
+
++ 這樣與原本的速度會有差嗎？
+
+# → 回覆 / A-045
+
+[八次重播結果](../docs/explain/2026-12-18-breeze-speed.html)。放鍵至標點整理完成的中位數從 2.943 秒降至 1.671 秒。四次首段均可用。未測貼上。
+
+---
+
+# → 詢問 / A-046 (schsu)
+
++ 幫我測一下cohere 的新舊版一樣嗎？
+
+# → 回覆 / A-046
+
+[八輪比較](../docs/explain/2026-12-18-cohere-speed.html)。文字一致。整檔與串流總等待中位數為 2.485 秒與 1.433 秒。首段試算均未採用。未測貼上。
+
+---
+
+# → 詢問 / A-047 (schsu)
+
++ 這邊有測試的檔案，可以先刪除。然後有新增model需要上傳就上傳
+
+# → 回覆 / A-047
+
+已清除四個測試暫存目錄及暫存建置日誌。保留 App、正式模型、測試原始碼和報告。已核對 Hugging Face 公開檔案，Breeze 14 項、Cohere、Qwen3-ASR、SmolLM2 權重都相符。無新增模型，未上傳。
+
+---
+
+# → 詢問 / A-048 (schsu)
+
++ 我目前的的版本應該是沒有使用qwen 3-ASR 與 smollm2才對
+
+# → 回覆 / A-048
+
+[模型設定核對](../docs/explain/2026-12-18-active-models.html)。目前選用 Cohere 2B，AFM 關閉。兩個實驗模型均未整合。
+
+---
+
+# → 詢問 / A-049 (schsu)
+
++ 好，請你relese 這個版本，然後上傳到github，將新版的速度寫上relesnote上面
+
+# → 回覆 / A-049
+
+[GitHub 最新版](https://github.com/rock74710/TypelessCoreAI/releases/tag/v1.3.0)。公開 main 與標籤同為 54a2f32。已核對發行說明與兩份上傳檔案的 SHA-256。Developer ID 簽章、六組測試、兩個模型重播通過。未公證。舊 TypelessMLX 遠端未變更。保留 Q-026-1、Q-026-2。
+
+---
+
+# → 詢問 / A-050 (schsu)
+
++ 我想要加入一個翻譯成日文與英文，請幫我想幾個不錯的啟用該功能的一切換語言的提案
+
+# → 回覆 / A-050
+
+[翻譯輸出與語言切換提案](../docs/explain/2026-12-18-translation-switching.html)。提出六種切換方式。建議「選單列快速切換 + 指示器顯示目前語言」，搭配「第二個熱鍵當翻譯鍵」。翻譯引擎建議以系統 Translation framework 為主、Foundation Models 為備援。僅提案，未改動程式碼。保留 Q-026-1、Q-026-2。
+
+## 開放問題
+
+- Q-050-1: 日文與英文輸出是否仍要送標點整理？
+- Q-050-2: 翻譯失敗時貼原文還是不貼？
+- Q-050-3: 自訂詞彙替換是否套用於非中文輸出？

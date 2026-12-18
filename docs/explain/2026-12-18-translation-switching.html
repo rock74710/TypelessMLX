@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>翻譯輸出與語言切換提案</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0 auto; max-width: 48rem; padding: 2rem 1.25rem 4rem;
+         font-family: -apple-system, "Helvetica Neue", "PingFang TC", sans-serif;
+         line-height: 1.7; color: #1d1d1f; background: #fbfbfd; }
+  h1 { font-size: 1.7rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.2rem; margin: 2.2rem 0 .6rem; padding-bottom: .3rem;
+       border-bottom: 1px solid #d2d2d7; }
+  h3 { font-size: 1rem; margin: 1.4rem 0 .3rem; }
+  .sub { color: #6e6e73; margin: 0 0 1.5rem; font-size: .9rem; }
+  .card { background: #fff; border: 1px solid #e3e3e8; border-radius: 10px;
+          padding: 1rem 1.1rem; margin: .8rem 0; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: .72rem; letter-spacing: .04em;
+         padding: .15rem .5rem; border-radius: 999px; margin-left: .4rem;
+         vertical-align: .12rem; }
+  .best { background: #e6f4ea; color: #1b5e20; }
+  .mid  { background: #fff4e5; color: #8a5300; }
+  .low  { background: #f1f1f4; color: #55555c; }
+  ul { margin: .4rem 0 .4rem 1.1rem; padding: 0; }
+  li { margin: .2rem 0; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; margin: .8rem 0; }
+  th, td { border: 1px solid #e3e3e8; padding: .45rem .6rem; text-align: left;
+           vertical-align: top; }
+  th { background: #f4f4f7; font-weight: 600; }
+  code { background: #f1f1f4; border-radius: 4px; padding: .1rem .3rem;
+         font-size: .85em; }
+  .note { background: #eef3fb; border-left: 3px solid #4a7fd0; padding: .7rem .9rem;
+          border-radius: 0 8px 8px 0; margin: 1rem 0; font-size: .92rem; }
+  @media (prefers-color-scheme: dark) {
+    body { color: #f5f5f7; background: #161618; }
+    .card { background: #1f1f22; border-color: #343438; }
+    th { background: #26262a; }
+    th, td { border-color: #343438; }
+    code { background: #2a2a2e; }
+    .note { background: #1d2733; }
+    .sub { color: #9a9aa0; }
+    h2 { border-color: #343438; }
+  }
+</style>
+</head>
+<body>
+
+<h1>翻譯輸出與語言切換提案</h1>
+<p class="sub">TypelessCoreAI · 2026-12-18 · 目標語言：日文與英文</p>
+
+<h2>一、先決定翻譯引擎</h2>
+<p>語音辨識先產生原文。翻譯是第二步。App 有兩個本機選項。</p>
+
+<table>
+  <tr><th>選項</th><th>優點</th><th>限制</th></tr>
+  <tr>
+    <td><b>Translation framework</b><br>（系統翻譯）</td>
+    <td>離線。免費。輸出穩定。中→日、中→英都支援。</td>
+    <td>要先下載語言包。只做翻譯，不接受額外指示。</td>
+  </tr>
+  <tr>
+    <td><b>Foundation Models</b><br>（Apple Intelligence）</td>
+    <td>已整合在 <code>TextRefiner.swift</code>。可同時整理標點與術語。</td>
+    <td>延遲較高。輸出需要驗證。需要 Apple Intelligence 可用。</td>
+  </tr>
+</table>
+
+<p>建議：以 Translation framework 為主，Foundation Models 為備援。兩者都失敗時，輸出原文，不要輸出空字串。</p>
+
+<h2>二、切換方式提案</h2>
+
+<div class="card">
+  <h3>A. 偏好設定固定輸出語言<span class="tag low">最簡單</span></h3>
+  <ul>
+    <li>在「偏好設定」加一個「輸出語言」下拉選單：原文／日文／英文。</li>
+    <li>設定後每次聽寫都用同一個語言。</li>
+    <li>優點：改動最小，只加一個 <code>@AppStorage("outputLanguage")</code>。</li>
+    <li>缺點：常常切換語言的人要一直開設定視窗。</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h3>B. 選單列快速切換 + 浮動指示器顯示<span class="tag best">建議</span></h3>
+  <ul>
+    <li>選單列加一層子選單「輸出語言」，三個選項可直接點。</li>
+    <li>錄音指示器顯示目前語言標籤，例如「中 → 日」。</li>
+    <li>優點：切換快。狀態一直看得到。不會誤貼錯語言。</li>
+    <li>缺點：仍要用滑鼠點選單列。</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h3>C. 第二個熱鍵當「翻譯鍵」<span class="tag best">建議搭配 B</span></h3>
+  <ul>
+    <li>主熱鍵（Right Option）維持原文聽寫。</li>
+    <li>另外設定一個修飾鍵，例如 Right Command，按下就輸出翻譯。</li>
+    <li>翻譯鍵用哪一個語言，由設定或選單列決定。</li>
+    <li>優點：不離開鍵盤。兩種輸出並存。</li>
+    <li>缺點：<code>HotkeyManager</code> 要支援第二組定義。可用的修飾鍵剩八個減一。</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h3>D. 錄音中加按修飾鍵選語言<span class="tag mid">進階</span></h3>
+  <ul>
+    <li>按住主熱鍵錄音時，加按 Shift 選日文，加按 Command 選英文。</li>
+    <li>放開熱鍵才決定目標語言。</li>
+    <li>優點：單一熱鍵就能選三種輸出。</li>
+    <li>缺點：只適合「按住」模式。切換模式時行為不一致，容易誤觸。</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h3>E. 連按熱鍵循環語言<span class="tag low">不建議</span></h3>
+  <ul>
+    <li>快速連按兩次熱鍵，就切到下一個語言。</li>
+    <li>缺點：會和「切換模式」的開始錄音衝突。需要延遲判斷，使啟動變慢。</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h3>F. 錄完再在浮動面板選語言<span class="tag mid">彈性但慢</span></h3>
+  <ul>
+    <li>辨識完成後，浮動面板顯示原文與三個按鈕：貼原文／貼日文／貼英文。</li>
+    <li>優點：同一段話可以挑語言，也能先看原文。</li>
+    <li>缺點：每次都多一個動作。失去「放手即貼上」的速度。</li>
+  </ul>
+</div>
+
+<h2>三、建議組合</h2>
+<p>選 <b>B + C</b>，先做 B。</p>
+<ul>
+  <li>第一步：加入 <code>outputLanguage</code> 設定、選單列子選單與指示器標籤。</li>
+  <li>第二步：加入第二組熱鍵，當作翻譯鍵。</li>
+  <li>第三步（選擇性）：F 當作「需要校對時」的模式開關。</li>
+</ul>
+
+<div class="note">
+  <b>要先確認的事</b>
+  <ul>
+    <li>日文與英文輸出要不要保留標點整理？建議翻譯後不再送 <code>TextRefiner</code>。</li>
+    <li>翻譯失敗時，要貼原文還是不貼？建議貼原文並顯示提示。</li>
+    <li>英文輸出要不要套用自訂詞彙替換？替換表目前是中文詞。</li>
+  </ul>
+</div>
+
+</body>
+</html>
