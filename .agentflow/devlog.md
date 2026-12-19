@@ -8,11 +8,11 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-057 已把 v1.4.0 的 GitHub 資產換成 Developer ID 版本並更新發行說明。公開 repo 的原始碼變更待 Q-057-1 的回答。A-053 三項功能見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
+目前工作: A-058 已完成。v1.4.0 資產與發行說明已更新，`build-app.sh` 與 `README.md` 已推上公開 repo（`36403e4`）。A-053 三項功能見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
 
-已驗證: 從 GitHub 重新下載 v1.4.0 資產核對，SHA-256 與同頁 `.sha256` 相符（`a6fa56bf…`），DMG 與其中的 App 皆為 Developer ID 簽章含強化執行階段，`codesign --verify --deep --strict` 通過（2026-12-19）。
+已驗證: 從 GitHub 重新下載 v1.4.0 資產核對，SHA-256 與同頁 `.sha256` 相符（`a6fa56bf…`），DMG 與其中的 App 皆為 Developer ID 簽章含強化執行階段，`codesign --verify --deep --strict` 通過；公開 repo main 的 tip 已核對為 `36403e4`（2026-12-19）。
 
-下一步: 回答 Q-057-1 決定是否把 `build-app.sh` 與 `release-notes` 變更推上公開 repo。A-053 design.md 的 V-5 與 V-6 仍待實機執行。A-026 的 origin、建置腳本及 LINE 驗證仍待處理。
+下一步: 等待下一個請求。A-053 design.md 的 V-5 與 V-6 仍待實機執行。A-026 的本機 origin 落後與 LINE 驗證仍待處理。
 
 封存紀錄: .agentflow/devlog.archive.md（A-001 至 A-051）。
 
@@ -236,9 +236,37 @@ Q-051-1 已實作：在選單列或偏好設定選擇日文／英文而尚未設
 
   建議預設：要。否則公開樹的建置腳本仍會簽出無法分發的 Apple Development 版本。
 
-  - ans:
+  - ans:要
+
+  Handled Q-057-1 in Reply / A-058
 
 ---
 
 # → 詢問 / A-058 (schsu)
+
++ 已寫
+
+# → 回覆 / A-058
+
+* _2026-12-19 13:12:40 +0800_
+
+1. 「已寫」（Q-057-1 答「要」）
+
+   已推上公開 repo：`d53b3e2..36403e4`，快轉推送，未 force push，遠端 main 的 tip 已核對為 `36403e4`。同步的是 `build-app.sh` 與 `README.md`；依 1.2.0 的既有做法，公開 repo 不收 `CHANGELOG.md` 與 `release-notes/`，說明由 release body 承載。公開樹只有建置腳本與說明變動，沒有原始碼檔案增減，因此未重跑 `swift build -c release`（該步驟原本的目的是檢查漏檔）；改以 `bash -n` 驗證腳本。
+
+   **更正**：我在 A-054、A-055、A-057 說已發布的 1.4.0 DMG 是 Apple Development 簽章，這個判斷是錯的。我檢查的是本機 `build/TypelessCoreAI-1.4.0.dmg`，而那個檔案在 A-053 跑 `./build-app.sh` 時已被重新簽成 Apple Development 並覆寫，旁邊的 `.sha256` 仍留著發布時的 `e4147da9…`，兩者因此不符——我把這個不符錯當成發布資產本身有問題。依 `logs/2026-12-18-release-1.4.0.md` 與 A-052 的紀錄，當初上傳的資產確實已改用 Developer ID 重新打包並驗證過簽章。原始資產已被我覆蓋，無法再直接查驗。
+
+   因此 GitHub 發行說明中那段「先前上傳的 DMG 誤用 Apple Development 憑證」已經改掉，現在寫的是實際差異：重新簽署後 App 多了強化執行階段與安全時間戳記，DMG 本身也已簽署，程式內容不變，SHA-256 更新。`release-notes/TypelessCoreAI-1.4.0.md` 同步更正。
+
+   這次重新上傳本身仍是淨改善，但它的必要性被我高估了：真正的差別只有強化執行階段、DMG 簽章與新的雜湊，不是修補一個無法分發的資產。
+
+   未驗證：別台 Mac 的實際首次啟動流程。
+
+## Questions (batched — each with a suggested default)
+
+- None.
+
+---
+
+# → 詢問 / A-059 (schsu)
 

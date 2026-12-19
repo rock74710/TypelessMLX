@@ -19,3 +19,11 @@
 ## 2026-12-19 後續：改以 Developer ID 重新發布
 
 擁有者決定不申請公證，改用 Developer ID 重新簽署並換掉 GitHub v1.4.0 的資產。DMG 與 `.sha256` 已覆蓋上傳，發行說明末段改寫簽章說明並新增「2026-12-19 資產更新」一節。以重新下載的資產核對：SHA-256 相符，DMG 與其中的 App 皆為 Developer ID 簽章含強化執行階段。公開 repo 的 `build-app.sh` 與 `release-notes` 變更尚未推送，待 Q-057-1 決定。
+
+## 2026-12-19 更正與公開 repo 同步
+
+更正一項錯誤判斷：先前說已發布的 1.4.0 DMG 是 Apple Development 簽章。實際檢查的是本機 `build/` 的 DMG，而它在 A-053 跑 `./build-app.sh` 時已被重新簽成開發憑證並覆寫，旁邊的 `.sha256` 仍是發布時的值，兩者不符被誤判成發布資產有問題。依 2026-12-18 的發布紀錄，上傳的資產本來就是 Developer ID。GitHub 發行說明與 `release-notes/TypelessCoreAI-1.4.0.md` 中相關敘述已改為實際差異：強化執行階段、DMG 簽章與新的 SHA-256。
+
+`build-app.sh` 與 `README.md` 已推上公開 repo main（`d53b3e2..36403e4`，快轉，未 force push）。依既有做法公開 repo 不收 `CHANGELOG.md` 與 `release-notes/`。
+
+教訓：`build/` 的產物會被後續建置覆寫，`.sha256` 不會跟著更新。要查驗已發布的資產，應該從 release 下載，不要信任本機同名檔案。
