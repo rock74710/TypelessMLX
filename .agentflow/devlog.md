@@ -8,11 +8,11 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-060 已發布 v1.4.1（Latest），公開 repo main 為 `03f672c`。待 Q-060-1 決定 A-053 三項功能的版本號。A-053 三項功能見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
+目前工作: A-061 已完成。本機版本號為 1.5.0（build 11），A-053 三項功能待實機驗證後發布。已發布的 Latest 仍是 v1.4.1。A-053 三項功能見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
 
-已驗證: 從 GitHub 下載 v1.4.1 資產，`shasum -c` 通過，DMG 與其中的 App 皆為 Developer ID 簽章含強化執行階段，App 版本為 1.4.1，`codesign --verify --deep --strict` 通過；遠端 main tip 為 `03f672c`，Latest release 為 v1.4.1（2026-12-19）。
+已驗證: `./scripts/test-upgrade.sh` 七個測試執行檔全部通過。v1.4.1 發布資產已下載核對（`shasum -c`、Developer ID 簽章、強化執行階段、版本 1.4.1），遠端 main tip 為 `03f672c`（2026-12-19）。
 
-下一步: 回答 Q-060-1。A-053 design.md 的 V-5 與 V-6 仍待實機執行，完成前不要發布那三項功能。A-026 的本機 origin 落後與 LINE 驗證仍待處理。
+下一步: 擁有者實機執行 A-053 design.md 的 V-5 與 V-6，通過後才寫 1.5.0 發行說明並發布。A-026 的本機 origin 落後與 LINE 驗證仍待處理。
 
 封存紀錄: .agentflow/devlog.archive.md（A-001 至 A-051）。
 
@@ -336,9 +336,39 @@ Q-051-1 已實作：在選單列或偏好設定選擇日文／英文而尚未設
 
   建議預設：1.5.0。新增三項使用者可見功能，提升次版本號比較清楚；發布前仍需先完成 design.md 的 V-5 與 V-6。
 
-  - ans:
+  - ans:1.5.0
+
+  Handled Q-060-1 in Reply / A-061
 
 ---
 
 # → 詢問 / A-061 (schsu)
+
++ godev 我寫好了
+
+# → 回覆 / A-061
+
+* _2026-12-19 14:28:15 +0800_
+
+1. Q-060-1 答「1.5.0」
+
+   已把本機 `TypelessMLX/Info.plist` 升到 1.5.0（build 11），`CHANGELOG.md` 的 `[Unreleased]` 下新增「1.5.0 候選（尚未發布）」條目，列出三項功能與各自的預設關閉狀態，並註明發布前須先完成 design.md 的 V-5 與 V-6。發行說明留到實機驗證之後再寫，以免內容隨驗證結果改動。
+
+   順手修掉一個檢查漏洞：`scripts/test-upgrade.sh` 只跑六個測試執行檔，漏掉 `TypelessCoreAITranslationTests`。補上之後七個全數通過。這也解釋了先前紀錄裡「七個離線測試」與腳本實際行為的落差。
+
+   沒有發布任何東西。Latest release 仍是 v1.4.1。
+
+   已驗證：`./scripts/test-upgrade.sh` 在 1.5.0 版本號下重跑，七個測試執行檔全部通過。
+
+   未驗證：design.md 的 V-5 與 V-6 仍需你在實機執行，那是發布 1.5.0 的前提。
+
+   此次改動的人工程式碼審查風險我評為**低**：只動版本號、CHANGELOG 與測試腳本的目標清單，沒有改動 App 程式。
+
+## Questions (batched — each with a suggested default)
+
+- None.
+
+---
+
+# → 詢問 / A-062 (schsu)
 
