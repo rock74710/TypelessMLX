@@ -8,11 +8,11 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-062 已刪除 v1.4.1 並寫好 1.5.0 發行說明，待 Q-062-1 決定是否現在發布。Latest 為 v1.4.0。A-053 三項功能見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
+目前工作: A-063 已完成。v1.5.0 已發布並設為 Latest，公開 repo main 為 `101da7b`。A-053 三項功能見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
 
-已驗證: `./scripts/test-upgrade.sh` 七個測試執行檔全部通過；v1.4.1 的 release 與標籤已確認刪除，Latest 為 v1.4.0，遠端 main tip 為 `03f672c`（2026-12-19）。
+已驗證: 公開樹 `./scripts/test-upgrade.sh` 七個測試執行檔全部通過；v1.5.0 發布資產已下載核對（`shasum -c`、Developer ID 簽章、強化執行階段、版本 1.5.0），遠端 main tip 為 `101da7b`，Latest release 為 v1.5.0（2026-12-19）。
 
-下一步: 回答 Q-062-1。建議先由擁有者實機執行 A-053 design.md 的 V-5 與 V-6，再發布 1.5.0。A-026 的本機 origin 落後與 LINE 驗證仍待處理。
+下一步: 擁有者實機執行 A-053 design.md 的 V-5 與 V-6；若發現問題，修正後發 1.5.1。A-026 的本機 origin 落後與 LINE 驗證仍待處理。A-026 的本機 origin 落後與 LINE 驗證仍待處理。
 
 封存紀錄: .agentflow/devlog.archive.md（A-001 至 A-051）。
 
@@ -396,9 +396,37 @@ Q-051-1 已實作：在選單列或偏好設定選擇日文／英文而尚未設
 
   建議預設：等。V-5 與 V-6 要驗的正是實體按鍵、真實的 Apple Intelligence 改寫、從其他 App 讀取欄位文字與實際貼上——這四件事離線測試都證明不了，而語音指令會直接取代使用者選取的文字，出錯的代價最高。你確認後我再建置、打包並發布。
 
-  - ans:
+  - ans:發
+
+  Handled Q-062-1 in Reply / A-063
 
 ---
 
 # → 詢問 / A-063 (schsu)
+
++ 發
+
+# → 回覆 / A-063
+
+* _2026-12-19 14:33:05 +0800_
+
+1. 「發」（Q-062-1：現在發布 1.5.0）
+
+   已發布：[v1.5.0](https://github.com/rock74710/TypelessCoreAI/releases/tag/v1.5.0)，Latest。
+
+   公開 repo 推上 `03f672c..101da7b` 與標籤 `v1.5.0`，快轉，未 force push。同步 22 個檔案：六個新檔（`SnippetService.swift`、`ContextReader.swift`、`CommandRewriter.swift`、`SnippetStore.swift`、`ContextTerms.swift`、`CommandResultValidator.swift`）與既有來源、測試、`build-app.sh`、`scripts/test-upgrade.sh` 的更新。依既有做法未同步 `CHANGELOG.md`、`release-notes/`；`docs/explain/` 公開 repo 只收策劃過的七份，這次不另外加入。
+
+   已驗證：在公開樹跑 `./scripts/test-upgrade.sh`，七個測試執行檔全部通過；以 Developer ID 建置並簽署，從 GitHub 下載資產後 `shasum -c` 通過，DMG 為 Developer ID 簽章含安全時間戳記，掛載後 App 版本 1.5.0、`flags=0x10000(runtime)`、`codesign --verify --deep --strict` 通過；遠端 main tip 為 `101da7b`，Latest release 為 v1.5.0。發布的二進位是從公開原始碼建置的，程式碼雜湊數 158 與本機功能完整版一致。
+
+   未驗證（已依你的決定發布）：design.md 的 V-5 與 V-6。實體按鍵、真實的 Apple Intelligence 改寫、從其他 App 讀取欄位文字與實際貼上這四條路徑仍只有離線證據。三項功能預設為空或關閉，升級後行為與 1.4.0 相同；風險集中在使用者主動啟用之後。若實機發現問題，修正後發 1.5.1。
+
+   此次改動的人工程式碼審查風險我評為**中**：程式本身已通過離線測試與獨立審查，但語音指令會直接取代使用者選取的文字，而取代路徑沒有實機證據。
+
+## Questions (batched — each with a suggested default)
+
+- None.
+
+---
+
+# → 詢問 / A-064 (schsu)
 

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [1.5.0] - 尚未發布
+## [1.5.0] - 2026-12-19
 
 ### 新增
 - **片語展開**：說出觸發詞即貼上預存的整段文字，可在「偏好設定 → 模型」管理。預設沒有任何片語。
@@ -13,10 +13,7 @@
 - 發布用的 App、套件內的 Breeze 助手與 DMG 改以強化執行階段與安全時間戳記簽署。
 - `build-app.sh` 新增 `--notarize`，供日後申請 Apple 公證使用。
 - `scripts/test-upgrade.sh` 補上先前遺漏的 `TypelessCoreAITranslationTests`。
-
 - [發行說明](release-notes/TypelessCoreAI-1.5.0.md)
-
-發布前須先完成 `.agentflow/artifacts/A-053-three-features/design.md` 的 V-5 與 V-6 實機驗證。
 
 ## [1.4.0] - 2026-12-18
 
