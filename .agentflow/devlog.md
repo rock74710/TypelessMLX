@@ -8,11 +8,11 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-058 已完成。v1.4.0 資產與發行說明已更新，`build-app.sh` 與 `README.md` 已推上公開 repo（`36403e4`）。A-053 三項功能見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
+目前工作: A-059 待 Q-059-1 決定發行說明的呈現方式。v1.4.0 資產與發行說明已更新，`build-app.sh` 與 `README.md` 已推上公開 repo（`36403e4`）。A-053 三項功能見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
 
 已驗證: 從 GitHub 重新下載 v1.4.0 資產核對，SHA-256 與同頁 `.sha256` 相符（`a6fa56bf…`），DMG 與其中的 App 皆為 Developer ID 簽章含強化執行階段，`codesign --verify --deep --strict` 通過；公開 repo main 的 tip 已核對為 `36403e4`（2026-12-19）。
 
-下一步: 等待下一個請求。A-053 design.md 的 V-5 與 V-6 仍待實機執行。A-026 的本機 origin 落後與 LINE 驗證仍待處理。
+下一步: 回答 Q-059-1。A-053 design.md 的 V-5 與 V-6 仍待實機執行。A-026 的本機 origin 落後與 LINE 驗證仍待處理。
 
 封存紀錄: .agentflow/devlog.archive.md（A-001 至 A-051）。
 
@@ -269,4 +269,40 @@ Q-051-1 已實作：在選單列或偏好設定選擇日文／英文而尚未設
 ---
 
 # → 詢問 / A-059 (schsu)
+
++ 結果你也沒有更新relesnote 目前也跟昨天一樣
+
+# → 回覆 / A-059
+
+* _2026-12-19 13:22:05 +0800_
+
+1. 「結果你也沒有更新relesnote 目前也跟昨天一樣」
+
+   發行說明確實改了，但只動了結尾，所以整頁乍看和昨天一樣——這點你說得對。
+
+   現在線上 v1.4.0 的 body 結尾是：
+
+   > App 已使用 Developer ID 簽署，並啟用強化執行階段與安全時間戳記，未經 Apple 公證。首次啟動時 macOS 會顯示無法驗證開發者：請在 Finder 對 App 按右鍵選「打開」，或到「系統設定 → 隱私權與安全性」按「仍要打開」。
+   >
+   > ### 2026-12-19 資產更新
+   >
+   > 重新簽署並重新上傳 DMG：App 加上強化執行階段與安全時間戳記，DMG 本身也已簽署。App 程式內容與 1.4.0 相同。新的 SHA-256 為 `a6fa56bf…`，請以同頁的 `.sha256` 檔核對。
+
+   昨天的結尾只有一句「App 已使用 Developer ID 簽署，未經 Apple 公證。macOS 可能阻擋首次啟動。」。前面介紹翻譯輸出的內容沒有變，因為版本號與程式內容都還是 1.4.0。
+
+   兩處可能讓你看不到變化：公開 repo 裡沒有 `release-notes/` 這個目錄（依 1.2.0 的既有做法不同步，說明只放在 release body），所以從公開 repo 看不到任何更新；另外如果頁面是昨天開著的分頁，要重新整理才會看到。
+
+   要讓這次更新更明顯的話，見 Q-059-1。
+
+## Questions (batched — each with a suggested default)
+
+- Q-059-1: 要怎麼處理這份發行說明？
+
+  建議預設：把「2026-12-19 資產更新」移到 body 最前面，並在標題後加一行註明資產已於 12-19 重新簽署。這樣下載者一眼就看得到，不必改版本號。另外兩個選項：維持現狀；或改發 1.4.1，讓版本號本身反映資產變更。
+
+  - ans:
+
+---
+
+# → 詢問 / A-060 (schsu)
 
