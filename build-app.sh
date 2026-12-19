@@ -255,6 +255,14 @@ fi
 echo ""
 echo "💿 Creating DMG..."
 hdiutil create -volname "$APP_NAME" -srcfolder "$APP_BUNDLE" -ov -format UDZO "$DMG_PATH" 2>&1
+
+# Gatekeeper assesses the disk image's own primary signature, so sign it too.
+if [ "$HARDENED_RUNTIME" = "1" ]; then
+    codesign --force --sign "$SIGN_IDENTITY" --timestamp "$DMG_PATH" 2>&1
+    (cd "$BUILD_DIR" && shasum -a 256 "$(basename "$DMG_PATH")" > "$(basename "$DMG_PATH").sha256")
+    echo "  🔐 DMG signed"
+fi
+
 DMG_SIZE=$(du -sh "$DMG_PATH" | awk '{print $1}')
 echo "  ✅ DMG: $DMG_PATH ($DMG_SIZE)"
 
@@ -262,8 +270,6 @@ echo "  ✅ DMG: $DMG_PATH ($DMG_SIZE)"
 if [ "$NOTARIZE" = "1" ]; then
     echo ""
     echo "📝 Notarizing DMG..."
-    # Gatekeeper assesses the DMG's own primary signature, so sign it too.
-    codesign --force --sign "$SIGN_IDENTITY" --timestamp "$DMG_PATH" 2>&1
     xcrun notarytool submit "$DMG_PATH" --keychain-profile "$NOTARY_PROFILE" --wait
     xcrun stapler staple "$DMG_PATH"
     xcrun stapler validate "$DMG_PATH"

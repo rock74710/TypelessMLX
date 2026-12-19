@@ -27,3 +27,15 @@
 `build-app.sh` 與 `README.md` 已推上公開 repo main（`d53b3e2..36403e4`，快轉，未 force push）。依既有做法公開 repo 不收 `CHANGELOG.md` 與 `release-notes/`。
 
 教訓：`build/` 的產物會被後續建置覆寫，`.sha256` 不會跟著更新。要查驗已發布的資產，應該從 release 下載，不要信任本機同名檔案。
+
+## 2026-12-19 改發 1.4.1
+
+擁有者決定以 1.4.1 讓版本號反映簽章變更。版本升到 1.4.1（build 10），新增 `release-notes/TypelessCoreAI-1.4.1.md` 與 CHANGELOG 條目，公開 repo 推上 `03f672c` 與標籤 `v1.4.1`，建立 Latest release 並上傳 DMG 與 `.sha256`。v1.4.0 改為非 Latest，說明末段改成指向 1.4.1 的一行。
+
+`build-app.sh` 再改一處：DMG 簽章原本只在 `--notarize` 時執行，已改為只要使用 Developer ID 身分就簽並產生 `.sha256`。
+
+發布前攔下一個問題：本機樹含有 A-053 尚未發布的三項功能，第一次從本機樹打包的 1.4.1 其實包含那些功能，與說明不符。改從公開 repo 的 1.4.0 原始碼重新建置，主執行檔程式碼雜湊數由 158 降為 135 可佐證。本機 `build/` 的成品也換成實際發布的那一份。
+
+## 待辦
+
+A-053 三項功能的版本號待 Q-060-1 決定（建議 1.5.0），發布前要先完成 design.md 的 V-5 與 V-6。本機 origin 與公開 repo 兩套歷史仍未整併。

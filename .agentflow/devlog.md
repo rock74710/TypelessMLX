@@ -8,11 +8,11 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-059 待 Q-059-1 決定發行說明的呈現方式。v1.4.0 資產與發行說明已更新，`build-app.sh` 與 `README.md` 已推上公開 repo（`36403e4`）。A-053 三項功能見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
+目前工作: A-060 已發布 v1.4.1（Latest），公開 repo main 為 `03f672c`。待 Q-060-1 決定 A-053 三項功能的版本號。A-053 三項功能見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
 
-已驗證: 從 GitHub 重新下載 v1.4.0 資產核對，SHA-256 與同頁 `.sha256` 相符（`a6fa56bf…`），DMG 與其中的 App 皆為 Developer ID 簽章含強化執行階段，`codesign --verify --deep --strict` 通過；公開 repo main 的 tip 已核對為 `36403e4`（2026-12-19）。
+已驗證: 從 GitHub 下載 v1.4.1 資產，`shasum -c` 通過，DMG 與其中的 App 皆為 Developer ID 簽章含強化執行階段，App 版本為 1.4.1，`codesign --verify --deep --strict` 通過；遠端 main tip 為 `03f672c`，Latest release 為 v1.4.1（2026-12-19）。
 
-下一步: 回答 Q-059-1。A-053 design.md 的 V-5 與 V-6 仍待實機執行。A-026 的本機 origin 落後與 LINE 驗證仍待處理。
+下一步: 回答 Q-060-1。A-053 design.md 的 V-5 與 V-6 仍待實機執行，完成前不要發布那三項功能。A-026 的本機 origin 落後與 LINE 驗證仍待處理。
 
 封存紀錄: .agentflow/devlog.archive.md（A-001 至 A-051）。
 
@@ -300,9 +300,45 @@ Q-051-1 已實作：在選單列或偏好設定選擇日文／英文而尚未設
 
   建議預設：把「2026-12-19 資產更新」移到 body 最前面，並在標題後加一行註明資產已於 12-19 重新簽署。這樣下載者一眼就看得到，不必改版本號。另外兩個選項：維持現狀；或改發 1.4.1，讓版本號本身反映資產變更。
 
-  - ans:
+  - ans:改發 1.4.1
+
+  Handled Q-059-1 in Reply / A-060
 
 ---
 
 # → 詢問 / A-060 (schsu)
+
++ 應該要改發1.4.1
+
+# → 回覆 / A-060
+
+* _2026-12-19 14:22:30 +0800_
+
+1. 「應該要改發1.4.1」
+
+   已發布：[v1.4.1](https://github.com/rock74710/TypelessCoreAI/releases/tag/v1.4.1)，已設為 Latest。v1.4.0 改為非 Latest，說明末段改成一行指向 1.4.1。
+
+   版本號升到 1.4.1（build 10）。新增 `release-notes/TypelessCoreAI-1.4.1.md` 與 `CHANGELOG.md` 的 1.4.1 條目：強化執行階段、DMG 簽章、`--notarize` 選項，並提醒簽章變更可能要求重新授權輔助使用與輸入監控。公開 repo 推上 `36403e4..03f672c` 與標籤 `v1.4.1`，快轉，未 force push。
+
+   建置腳本再改一處：DMG 簽章原本只在 `--notarize` 時執行，已移到只要使用 Developer ID 身分就簽，並同步產生 `.sha256`。否則 1.4.1 的說明會與實際成品不符。
+
+   **發布前攔下一個問題。** 本機樹含有 A-053 尚未發布的三項功能（片語展開、情境感知、語音指令），我第一次打包 1.4.1 是從本機樹建置，那份成品其實包含那些功能，與「功能與 1.4.0 完全相同」的說明不符，也會在 V-5／V-6 實機驗證之前就出貨。改從公開 repo 的 1.4.0 原始碼重新建置，確認主執行檔的程式碼雜湊數由 158 降為 135，確實是 1.4.0 的功能集。本機 `build/` 的 1.4.1 成品也已換成實際發布的那一份。
+
+   已驗證：從 GitHub 下載 v1.4.1 資產，`shasum -c` 通過，DMG 為 Developer ID 簽章含安全時間戳記，掛載後 App 版本為 1.4.1、`flags=0x10000(runtime)`、`codesign --verify --deep --strict` 通過；遠端 main 的 tip 為 `03f672c`，Latest release 為 v1.4.1。
+
+   未驗證：別台 Mac 的實際首次啟動流程，以及強化執行階段下的麥克風、輔助使用與輸入監控授權行為。
+
+   此次改動的人工程式碼審查風險我評為**低**：只有版本號與建置腳本的 DMG 簽章一行，App 行為未變，且發布資產已從公開原始碼重建並重新下載核對。
+
+## Questions (batched — each with a suggested default)
+
+- Q-060-1: 本機 `TypelessMLX/Info.plist` 現在是 1.4.1，但本機樹還帶著 A-053 的三項功能。那些功能要用哪個版本號發布？
+
+  建議預設：1.5.0。新增三項使用者可見功能，提升次版本號比較清楚；發布前仍需先完成 design.md 的 V-5 與 V-6。
+
+  - ans:
+
+---
+
+# → 詢問 / A-061 (schsu)
 
