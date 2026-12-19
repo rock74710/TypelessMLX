@@ -8,11 +8,11 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-055 已確認付費開發者會籍與 Developer ID 憑證有效（效期至 2027-11-19）。A-054 公證準備已完成（`build-app.sh --notarize`），送件待 Q-054-1、Q-054-2 的回答與你建立 notarytool 認證。A-053 三項功能見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
+目前工作: A-056 決定不公證，改以 Developer ID 重新建置並換掉 GitHub 資產。成品已備妥於 `build/TypelessCoreAI-1.4.0.dmg`，待 Q-056-1 的回答。A-053 三項功能見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
 
-已驗證: 以 Developer ID 身分完整跑過 `./build-app.sh`，App 與內層助手取得強化執行階段與安全時間戳記，`codesign --verify --deep --strict` 通過；A-053 的七個離線測試執行檔亦通過（2026-12-19）。
+已驗證: App 與 DMG 皆為 Developer ID 簽章，含強化執行階段與安全時間戳記，`codesign --verify --deep --strict` 通過；`spctl` 如預期回報 `Unnotarized Developer ID`；A-053 的七個離線測試執行檔亦通過（2026-12-19）。
 
-下一步: 回答 Q-054-1、Q-054-2 後建立認證並重新建置、公證、重新上傳 1.4.0 資產。擁有者仍需實機執行 A-053 design.md 的 V-5 與 V-6。A-026 的 origin、建置腳本及 LINE 驗證仍待處理。
+下一步: 擁有者以 `./build-app.sh --install` 確認強化執行階段下的麥克風與輔助使用權限正常，再回答 Q-056-1 決定是否換上公開資產。A-053 design.md 的 V-5 與 V-6 仍待實機執行。A-026 的 origin、建置腳本及 LINE 驗證仍待處理。
 
 封存紀錄: .agentflow/devlog.archive.md（A-001 至 A-051）。
 
@@ -129,13 +129,17 @@ Q-051-1 已實作：在選單列或偏好設定選擇日文／英文而尚未設
 
   建議預設：要。這是讓 1.4.0 真正可分發的唯一路徑；建立認證需要你的 Apple ID 與 app-specific password，我不會也不應代為持有。
 
-  - ans:
+  - ans:不公證，用 Developer ID 簽完重新上傳即可
+
+  Handled Q-054-1 in Reply / A-056
 
 - Q-054-2: `release-notes/TypelessCoreAI-1.4.0.md` 與 GitHub 發行說明寫「App 已使用 Developer ID 簽署」，與實際資產不符。要更正嗎？
 
   建議預設：要。若 Q-054-1 選擇重新發布，更正後的說法會變成「已簽署並公證」；若暫不重發，至少要改成 Apple Development 簽章並說明無法在他機開啟。
 
-  - ans:
+  - ans:換上 Developer ID 資產後說明即屬實，不需改字
+
+  Handled Q-054-2 in Reply / A-056
 
 ---
 
@@ -164,4 +168,45 @@ Q-051-1 已實作：在選單列或偏好設定選擇日文／英文而尚未設
 ---
 
 # → 詢問 / A-056 (schsu)
+
++ 所以應該這兩個就可以不用執行了吧，不是用我的帳號簽完丟上github就可以了
+
+# → 回覆 / A-056
+
+* _2026-12-19 12:49:30 +0800_
+
+1. 「所以應該這兩個就可以不用執行了吧，不是用我的帳號簽完丟上github就可以了」
+
+   一半對。重新建置並重新上傳還是要做，公證則可以不做。
+
+   「用你的帳號簽完丟上 GitHub」本身可行，但會留下一個代價。剛才用你的 Developer ID 憑證簽好的成品在本機實測：
+
+   ```
+   TypelessCoreAI.app: rejected
+   source=Unnotarized Developer ID
+   ```
+
+   簽章本身有效，Gatekeeper 認得是你，但因為沒有公證票證仍然擋下首次啟動。使用者在別台 Mac 上第一次開啟時會看到「無法驗證開發者」，必須右鍵選「打開」，或到系統設定 → 隱私權與安全性按「仍要打開」。公證唯一的作用就是免掉這一步。你原本回答 Q-052-1「依建議」時，建議的理由正是這一點。
+
+   所以兩個問題的處置是：
+
+   Q-054-1 不會整個取消，只縮小。notarytool 認證那部分可以不用建立，但已發布的 1.4.0 必須用 Developer ID 重新建置並換掉 GitHub 上的資產。原因在 A-055：目前公開的那份是 `Apple Development` 簽章，那張憑證只供本機開發，別人下載後連右鍵開啟都未必成立。
+
+   Q-054-2 會自動解決。發行說明寫「App 已使用 Developer ID 簽署」，換上新資產之後這句話就變成事實，不必改字；只有「未經 Apple 公證」那句要保留。
+
+   成品已經備妥：`build/TypelessCoreAI-1.4.0.dmg`，App 與 DMG 都是 Developer ID 簽章，含強化執行階段與安全時間戳記，SHA-256 為 `a6fa56bf83d9774d54b22d271402201bfaee093642975dca2540e9c8c0a0a744`，旁邊的 `.sha256` 已同步更新。
+
+   未驗證：別台 Mac 上的實際首次啟動流程，以及強化執行階段下的麥克風與輔助使用權限行為。強化執行階段是這次新加的，建議你先在本機用 `./build-app.sh --install` 跑一次確認權限仍正常，再換上公開資產。
+
+## Questions (batched — each with a suggested default)
+
+- Q-056-1: 要我直接把 GitHub 上 v1.4.0 的 DMG 資產換成這份 Developer ID 版本嗎？
+
+  建議預設：先不要，等你在本機確認強化執行階段下的麥克風與輔助使用權限正常之後再換。換掉已發布的資產不易回復，而且舊資產的 SHA-256 已經對外公告過。
+
+  - ans:
+
+---
+
+# → 詢問 / A-057 (schsu)
 
