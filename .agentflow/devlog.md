@@ -8,7 +8,7 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-054 公證準備已完成（`build-app.sh --notarize`），送件待 Q-054-1、Q-054-2 的回答與你建立 notarytool 認證。A-053 三項功能見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
+目前工作: A-055 已確認付費開發者會籍與 Developer ID 憑證有效（效期至 2027-11-19）。A-054 公證準備已完成（`build-app.sh --notarize`），送件待 Q-054-1、Q-054-2 的回答與你建立 notarytool 認證。A-053 三項功能見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
 
 已驗證: 以 Developer ID 身分完整跑過 `./build-app.sh`，App 與內層助手取得強化執行階段與安全時間戳記，`codesign --verify --deep --strict` 通過；A-053 的七個離線測試執行檔亦通過（2026-12-19）。
 
@@ -140,4 +140,28 @@ Q-051-1 已實作：在選單列或偏好設定選擇日文／英文而尚未設
 ---
 
 # → 詢問 / A-055 (schsu)
+
++ 我目前是apple開發者不是嗎？
+
+# → 回覆 / A-055
+
+* _2026-12-19 12:41:05 +0800_
+
+1. 「我目前是apple開發者不是嗎？」
+
+   是。你有付費的 Apple Developer Program 資格。本機鑰匙圈裡有 Apple 只發給付費會員的兩張憑證：`Developer ID Application: Jungle Tech LLC. (K4GSKH5YM9)` 與 `Apple Distribution: Jungle Tech LLC. (K4GSKH5YM9)`。Developer ID 憑證由 Apple 的 Developer ID Certification Authority 簽發，效期到 2027-11-19，目前有效。
+
+   所以會籍從來不是公證的阻礙。我上一輪說的缺口是另外兩件事：
+
+   第一，公證送件要用的 notarytool 認證還沒存進鑰匙圈。那是一次性的本機設定，需要你的 Apple ID 加上一組 app-specific password（或 App Store Connect API 金鑰），和會籍無關。
+
+   第二，已發布的 1.4.0 DMG 用錯了你自己的憑證：簽的是 `Apple Development: hsu Rock`，那張只供本機開發，不能用於分發，也無法通過公證。要公證就得改用 `Developer ID Application` 重新建置。這一輪已經用那張憑證完整建置驗證過。
+
+## Questions (batched — each with a suggested default)
+
+- None. Q-054-1 與 Q-054-2 仍在等待回答。
+
+---
+
+# → 詢問 / A-056 (schsu)
 
