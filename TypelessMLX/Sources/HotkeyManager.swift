@@ -9,6 +9,8 @@ import TypelessCoreAITextSupport
 enum HotkeyRole {
     case dictation
     case translation
+    /// Rewrites the text the user has selected, instead of inserting new text.
+    case command
 }
 
 class HotkeyManager {
@@ -38,6 +40,20 @@ class HotkeyManager {
     /// Which hotkey started the task in progress.  A second hotkey press from
     /// the other role is ignored while this one runs.
     private var activeHotkeyRole: HotkeyRole?
+    /// Which hotkey produced the task being processed.  `activeHotkeyRole` is
+    /// cleared when recording ends, so the role is kept separately for the
+    /// text pipeline that runs afterwards.
+    private var taskRole: HotkeyRole = .dictation
+    /// Recognition hint terms taken from the focused field for this task
+    /// only.  Cleared as soon as the recognition request is sent.
+    private var taskContextTerms: [String] = []
+    /// The text selected when a command task started.  It is the user's own
+    /// document content, so it is written to history before anything replaces
+    /// it and is cleared as soon as the task ends.
+    private var taskCommandSelection: String?
+    /// Set once the recognition request has taken the context terms.  A read
+    /// that finishes later must not refill them.
+    private var taskContextTermsClosed = false
     private var taskOutputLanguage: OutputLanguage = .source
     private var taskTranslationEngine: TranslationEngineChoice = .appleTranslation
     private var taskSourceBadge = "原"
@@ -134,6 +150,9 @@ class HotkeyManager {
         } else if let translation = appState.translationHotkeyDefinition, keyCode == translation.keyCode {
             definition = translation
             role = .translation
+        } else if let command = appState.commandHotkeyDefinition, keyCode == command.keyCode {
+            definition = command
+            role = .command
         } else {
             return
         }
@@ -212,6 +231,21 @@ class HotkeyManager {
 
     private func startRecording(role: HotkeyRole = .dictation, forHold: Bool = false) {
         guard let appState, appState.status == .idle else { return }
+        // A command must have recoverable text before a single word is
+        // recorded.  Refusing here costs the user nothing; refusing later
+        // would waste a recording.
+        var commandSelection: String?
+        var commandTarget: PasteTarget?
+        if role == .command {
+            switch Self.commandSelection(appState: appState) {
+            case .ready(let text, let verified):
+                commandSelection = text
+                commandTarget = verified
+            case .refused(let message):
+                appState.showError(message)
+                return
+            }
+        }
         lock.lock()
         guard !isRecording && !isProcessing else { lock.unlock(); return }
         if forHold, holdHotkeyState.startPreparation() != .startPreparation {
@@ -223,6 +257,8 @@ class HotkeyManager {
         lock.unlock()
         // Target language and engine are fixed when recording starts, so
         // changing a setting mid-task cannot alter the running dictation.
+        taskRole = role
+        taskCommandSelection = commandSelection
         taskOutputLanguage = role == .translation ? appState.outputLanguage : .source
         taskTranslationEngine = appState.translationEngine
         taskSourceBadge = Self.sourceBadge(forRecognitionLanguage: appState.language)
@@ -231,7 +267,25 @@ class HotkeyManager {
         taskStopTime = nil
         taskRoutingStartTime = nil
         taskAudioURL = nil
-        target = TextPaster.captureTarget()
+        // A command keeps the target its selection was read from, so the
+        // paste is checked against the field that was actually inspected.
+        target = commandTarget ?? TextPaster.captureTarget()
+        taskContextTerms = []
+        taskContextTermsClosed = false
+        let captured = target
+        ContextReader.collectTerms(
+            target: captured,
+            isEnabled: appState.enableContextAwareness,
+            isNativeSpeechModel: appState.selectedModel.modelType == "macos",
+            isDictationRole: role == .dictation,
+            isHistoryRetry: false,
+            excludedBundleIDs: appState.contextExcludedBundleIDs
+        ) { [weak self] terms in
+            // A read that lands after the request was sent is dropped: those
+            // terms belong to a field this task no longer owns.
+            guard let self, self.lifecycle.isCurrent(id), !self.taskContextTermsClosed else { return }
+            self.taskContextTerms = terms
+        }
         taskModel = appState.selectedModel
         taskLanguage = appState.language == "auto" ? nil : appState.language
         taskGainDB = appState.inputGainDB
@@ -387,8 +441,14 @@ class HotkeyManager {
             }
         }
         if model.modelType == "macos" {
+            let fieldTerms = taskContextTerms
+            // The terms belong to this request only; a later task must read
+            // the field again rather than reuse them.
+            taskContextTerms = []
+            taskContextTermsClosed = true
             SpeechStreamer.shared.transcribe(audioURL: audio, language: taskLanguage,
-                contextualStrings: appState.nativeSpeechContextualStrings, completion: completion)
+                contextualStrings: appState.nativeSpeechContextualStrings,
+                fieldContextualStrings: fieldTerms, completion: completion)
         } else if model.modelType == CohereTranscriber.modelType {
             if let stream = cohereStream {
                 stream.collect(wav: audio) { [weak self] text in
@@ -417,18 +477,165 @@ class HotkeyManager {
         previewPlan = PreviewPunctuation()
     }
 
-    private func prepareText(_ raw: String, _ appState: AppState) -> (substituted: String, cleaned: String) {
+    /// Checks everything a command needs before recording starts.
+    ///
+    /// Returns the selected text, or the reason to show the user.  Each
+    /// refusal leaves the document untouched and starts no recording.
+    private enum CommandSelectionOutcome {
+        case ready(selection: String, target: PasteTarget)
+        case refused(String)
+    }
+
+    private static func commandSelection(appState: AppState) -> CommandSelectionOutcome {
+        if let note = CommandRewriter.availabilityNote() { return .refused(note) }
+        guard let target = TextPaster.captureTarget() else {
+            return .refused("無法讀取選取文字。請確認輔助使用權限，且焦點不在密碼欄位。")
+        }
+        guard target.field != nil, target.selection != nil else {
+            return .refused("此 App 不提供選取範圍，無法執行語音指令。")
+        }
+        guard let selection = TextPaster.selectedText(in: target),
+              !selection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .refused("請先選取要改寫的文字。")
+        }
+        guard selection.count <= CommandRewriter.maxSelectionLength else {
+            return .refused("選取文字超過 \(CommandRewriter.maxSelectionLength) 字，請縮短後再試。")
+        }
+        return .ready(selection: selection, target: target)
+    }
+
+    /// Rewrites the selection, then delivers only a result that passed every
+    /// check.  A refusal pastes nothing at all.
+    private func rewriteAndDeliver(instruction: String, selection: String, id: UUID) {
+        if appState?.showFloatingOverlay == true {
+            showOverlay(text: "改寫中⋯按 Esc 取消", isRecording: false)
+        }
+        refinementTask = Task { [weak self] in
+            let outcome = await CommandRewriter.shared.rewrite(
+                selection: selection,
+                instruction: instruction
+            )
+            guard !Task.isCancelled, let self else { return }
+            await MainActor.run {
+                guard self.lifecycle.isCurrent(id), self.lifecycle.phase == .refining else { return }
+                switch outcome {
+                case .success(let rewritten):
+                    self.deliverCommand(
+                        instruction: instruction,
+                        selection: selection,
+                        rewritten: rewritten,
+                        id: id
+                    )
+                case .failure(let failure):
+                    self.failCommand(
+                        instruction: instruction,
+                        selection: selection,
+                        failure: failure,
+                        id: id
+                    )
+                }
+            }
+        }
+    }
+
+    /// Saves the original selection first, then pastes.  If the history write
+    /// fails there is no way back to the user's text, so nothing is pasted.
+    private func deliverCommand(instruction: String, selection: String, rewritten: String, id: UUID) {
+        guard let appState, lifecycle.isCurrent(id) else { return }
+        logFinalLatency()
+        lifecycle.transition(id, to: .awaitingInput)
+        appState.setStatus(.awaitingInput)
+        let entry = TranscriptionEntry(
+            id: id, text: rewritten, duration: taskDuration, model: taskModel?.id ?? "",
+            originalText: selection, substitutedText: nil, refinedText: rewritten,
+            gainDB: taskGainDB, gainChanges: taskGainChanges, isCommand: true
+        )
+        guard appState.addToHistoryVerified(entry) else {
+            logError("HotkeyManager", "Command rewrite not pasted: history write failed")
+            appState.showError("無法保存選取原文，已停止改寫。")
+            finishTask(id, phase: .failed)
+            return
+        }
+        TextPaster.shared.pasteText(
+            rewritten,
+            target: target,
+            isCurrent: { [weak self] in self?.lifecycle.isCurrent(id) == true },
+            onWaitingForTarget: { false },
+            onNeedsTargetConfirmation: { false }
+        ) { [weak self] outcome in
+            guard let self, self.lifecycle.isCurrent(id) else { return }
+            self.completePaste(id: id, appState: appState, outcome: outcome)
+        }
+    }
+
+    /// Records the refusal without storing the document text: nothing changed,
+    /// so there is nothing to restore.
+    private func failCommand(
+        instruction: String,
+        selection: String,
+        failure: CommandRewriteFailure,
+        id: UUID
+    ) {
+        guard let appState, lifecycle.isCurrent(id) else { return }
+        let entry = TranscriptionEntry(
+            id: id, text: "", duration: taskDuration, model: taskModel?.id ?? "",
+            originalText: "", refinedText: nil, delivery: .retained,
+            failureReason: failure.note, phase: .failed,
+            gainDB: taskGainDB, gainChanges: taskGainChanges, isCommand: true
+        )
+        appState.addToHistory(entry)
+        appState.showError(failure.note)
+        finishTask(id, phase: .failed)
+    }
+
+    /// Corrections run first so a misrecognized trigger can still match.  A
+    /// snippet hit then short-circuits the rest of the text pipeline: filler
+    /// removal and punctuation refinement would both rewrite the stored
+    /// expansion, which must be delivered exactly as the user saved it.
+    private func prepareText(
+        _ raw: String,
+        _ appState: AppState,
+        applySnippets: Bool = false
+    ) -> (substituted: String, cleaned: String, expandedSnippetIDs: [UUID]) {
         let substituted = appState.enableVocabularyReplacements ? DictionaryService.shared.applyReplacements(raw) : raw
+        if applySnippets {
+            let expansion = SnippetService.shared.apply(substituted)
+            if !expansion.expandedIDs.isEmpty {
+                return (substituted, expansion.text, expansion.expandedIDs)
+            }
+        }
         let cleanup = appState.removeFillers ? TextCleanup.removingHesitations(substituted) : substituted
         let beforeRefinement = cleanup.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? substituted : cleanup
-        return (substituted, beforeRefinement)
+        return (substituted, beforeRefinement, [])
     }
 
     private func processText(_ raw: String, id: UUID) {
         guard let appState, lifecycle.isCurrent(id) else { return }
         lifecycle.transition(id, to: .refining)
         appState.setStatus(.refining)
-        let (substituted, beforeRefinement) = prepareText(raw, appState)
+        // Snippets expand only on the dictation hotkey: a translated or
+        // rewritten expansion would defeat the point of storing exact text.
+        let expandSnippets = appState.enableSnippets && taskRole == .dictation
+            && !taskOutputLanguage.requiresTranslation
+        let (substituted, beforeRefinement, expandedSnippetIDs) = prepareText(
+            raw, appState, applySnippets: expandSnippets
+        )
+        if taskRole == .command {
+            clearPreview()
+            guard let selection = taskCommandSelection else {
+                failCommand(instruction: beforeRefinement, selection: "",
+                            failure: .emptyOutput, id: id)
+                return
+            }
+            rewriteAndDeliver(instruction: beforeRefinement, selection: selection, id: id)
+            return
+        }
+        if !expandedSnippetIDs.isEmpty {
+            logInfo("HotkeyManager", "Snippets expanded count=\(expandedSnippetIDs.count); refinement skipped")
+            clearPreview()
+            deliver(raw: raw, substituted: substituted, final: beforeRefinement, id: id)
+            return
+        }
         // A translated result replaces punctuation refinement: the refiner
         // validates Chinese word order and would reject every translation.
         if taskOutputLanguage.requiresTranslation {
@@ -645,6 +852,8 @@ class HotkeyManager {
         taskModel = AppState.availableModels.first { $0.id == entry.model } ?? appState.selectedModel
         taskLanguage = appState.language == "auto" ? nil : appState.language
         // A retry from history reproduces the recognized text, not a translation.
+        taskRole = .dictation
+        taskCommandSelection = nil
         taskOutputLanguage = .source
         lock.lock(); isProcessing = true; lock.unlock()
         prepareBackend(id) { [weak self] in self?.recognize(id) }
@@ -671,6 +880,13 @@ class HotkeyManager {
         logFinalLatency()
         var recovery: String?
         var failureMessage = message
+        // A command recording is an instruction, not dictation.  Retrying it
+        // from history would produce pasted text, not a rewrite, so the audio
+        // is not kept.
+        if let audio = taskAudioURL, taskRole == .command {
+            try? FileManager.default.removeItem(at: audio)
+            taskAudioURL = nil
+        }
         if let audio = taskAudioURL {
             if let source = retrySourceID {
                 recovery = appState.history.first(where: { $0.id == source })?.recoveryID
@@ -723,9 +939,14 @@ class HotkeyManager {
     }
 
     private func showOverlay(text: String, isRecording: Bool) {
-        let labelled = taskOutputLanguage.requiresTranslation
-            ? "\(taskSourceBadge)→\(taskOutputLanguage.shortBadge) · \(text)"
-            : text
+        let labelled: String
+        if taskRole == .command {
+            labelled = "指令 · \(text)"
+        } else if taskOutputLanguage.requiresTranslation {
+            labelled = "\(taskSourceBadge)→\(taskOutputLanguage.shortBadge) · \(text)"
+        } else {
+            labelled = text
+        }
         overlay?.show(text: labelled, isRecording: isRecording)
         overlay?.updateLiveText(labelled)
     }
@@ -758,6 +979,10 @@ class HotkeyManager {
         isRecording = false; isProcessing = false; recordingStartTime = nil
         activeHotkeyRole = nil
         lock.unlock()
+        taskRole = .dictation
+        taskContextTerms = []
+        taskContextTermsClosed = false
+        taskCommandSelection = nil
         taskOutputLanguage = .source
         taskSourceBadge = "原"
         pendingLinePasteTimeout?.cancel()

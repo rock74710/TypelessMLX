@@ -85,6 +85,14 @@ class AppState: ObservableObject {
     }
     @AppStorage("enableVocabularyReplacements") var enableVocabularyReplacements: Bool = true
     @AppStorage("removeFillers") var removeFillers: Bool = false
+    /// Snippet expansion (A-053).  On by default; with no snippets stored it
+    /// changes nothing, so upgrades keep the 1.4.0 behavior.
+    @AppStorage("enableSnippets") var enableSnippets: Bool = true
+    /// Context awareness (A-053).  Off by default: it reads text out of other
+    /// applications, so it must be turned on deliberately.
+    @AppStorage("enableContextAwareness") var enableContextAwareness: Bool = false
+    @AppStorage("contextExcludedBundleIDs") var contextExcludedBundleIDsRaw: String =
+        ContextPrivacyPolicy.defaultExcludedBundleIDs.joined(separator: "\n")
     // Translation output (A-051).  Defaults keep the 1.3.0 behavior.
     @AppStorage("outputLanguage") var outputLanguageRaw: String = OutputLanguage.source.rawValue
     @AppStorage("translationEngine") var translationEngineRaw: String = TranslationEngineChoice.appleTranslation.rawValue
@@ -103,6 +111,34 @@ class AppState: ObservableObject {
         }
     }
 
+    /// Voice command mode (A-053).  Disabled until the user assigns a key, so
+    /// no new key does anything after an upgrade.
+    @AppStorage("commandHotkeyKeyCode") var commandHotkeyKeyCode: Int = HotkeyDefinition.commandDisabledKeyCode {
+        didSet {
+            let sanitized = HotkeyDefinition.sanitizedCommandKeyCode(
+                commandHotkeyKeyCode,
+                primaryKeyCode: hotkeyKeyCode,
+                translationKeyCode: translationHotkeyKeyCode
+            )
+            guard sanitized != commandHotkeyKeyCode else { return }
+            logWarn(
+                "AppState",
+                "Rejected command hotkey key code \(commandHotkeyKeyCode); disabling the command hotkey"
+            )
+            commandHotkeyKeyCode = sanitized
+        }
+    }
+
+    /// The command hotkey, or nil when it is disabled or collides with the
+    /// dictation or translation hotkey.  Dictation wins, then translation.
+    var commandHotkeyDefinition: HotkeyDefinition? {
+        HotkeyDefinition.commandDefinition(
+            forKeyCode: commandHotkeyKeyCode,
+            primaryKeyCode: hotkeyKeyCode,
+            translationKeyCode: translationHotkeyKeyCode
+        )
+    }
+
     /// The language the next dictation pastes in when the translation hotkey
     /// is used.  `source` means no translation at all.
     var outputLanguage: OutputLanguage {
@@ -119,7 +155,10 @@ class AppState: ObservableObject {
               translationHotkeyKeyCode == HotkeyDefinition.translationDisabledKeyCode else {
             return nil
         }
-        let suggested = HotkeyDefinition.defaultTranslationKeyCode(primaryKeyCode: hotkeyKeyCode)
+        let suggested = HotkeyDefinition.defaultTranslationKeyCode(
+            primaryKeyCode: hotkeyKeyCode,
+            commandKeyCode: commandHotkeyKeyCode
+        )
         guard suggested != HotkeyDefinition.translationDisabledKeyCode else { return nil }
         translationHotkeyKeyCode = suggested
         logInfo("AppState", "Assigned default translation hotkey key code \(suggested)")
@@ -171,6 +210,11 @@ class AppState: ObservableObject {
     /// The native speech backend accepts a bounded glossary. Keep the
     /// normalization here so the same limits apply regardless of which
     /// native implementation is selected at runtime.
+    /// Applications whose text is never read for recognition hints.
+    var contextExcludedBundleIDs: Set<String> {
+        ContextPrivacyPolicy.excludedBundleIDs(fromStoredList: contextExcludedBundleIDsRaw)
+    }
+
     var nativeSpeechContextualStrings: [String] {
         SpeechBackendPolicy.normalizedContextualStrings(
             DictionaryService.shared.terms,
@@ -240,21 +284,32 @@ class AppState: ObservableObject {
     }
 
     func addToHistory(_ entry: TranscriptionEntry) {
-        let work = {
-            self.history.insert(entry, at: 0)
-            if self.history.count > self.maxHistoryCount {
-                for item in self.history.dropFirst(self.maxHistoryCount) {
-                    if let id = item.recoveryID,
-                       !self.history.prefix(self.maxHistoryCount).contains(where: { $0.recoveryID == id }) {
-                        self.recoveryStore?.remove(id)
-                    }
-                }
-                self.history = Array(self.history.prefix(self.maxHistoryCount))
-            }
-            self.saveHistory()
-        }
+        let work = { _ = self.insertIntoHistory(entry) }
         if Thread.isMainThread { work() }
         else { DispatchQueue.main.async { work() } }
+    }
+
+    /// Adds an entry and reports whether it actually reached the history file.
+    /// A voice-command rewrite uses this: it must not replace the user's
+    /// selection until the original text is safely on disk.
+    func addToHistoryVerified(_ entry: TranscriptionEntry) -> Bool {
+        dispatchPrecondition(condition: .onQueue(.main))
+        return insertIntoHistory(entry)
+    }
+
+    @discardableResult
+    private func insertIntoHistory(_ entry: TranscriptionEntry) -> Bool {
+        history.insert(entry, at: 0)
+        if history.count > maxHistoryCount {
+            for item in history.dropFirst(maxHistoryCount) {
+                if let id = item.recoveryID,
+                   !history.prefix(maxHistoryCount).contains(where: { $0.recoveryID == id }) {
+                    recoveryStore?.remove(id)
+                }
+            }
+            history = Array(history.prefix(maxHistoryCount))
+        }
+        return saveHistory()
     }
 
     func clearHistory() {
@@ -315,13 +370,16 @@ class AppState: ObservableObject {
         return dir.appendingPathComponent("history.json")
     }
 
-    private func saveHistory() {
+    @discardableResult
+    private func saveHistory() -> Bool {
         do {
             let data = try JSONEncoder().encode(history)
             try data.write(to: historyURL, options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: historyURL.path)
+            return true
         } catch {
             logError("AppState", "Failed to save history: \(error)")
+            return false
         }
     }
 

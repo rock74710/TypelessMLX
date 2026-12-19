@@ -159,13 +159,67 @@ public struct HotkeyDefinition: Equatable, Sendable {
     /// modifier key code, so it cannot collide with a real assignment.
     public static let translationDisabledKeyCode = 0
 
-    /// The translation hotkey is optional and must stay distinct from the
-    /// dictation hotkey, otherwise one physical press would mean two things.
-    public static func sanitizedTranslationKeyCode(_ keyCode: Int, primaryKeyCode: Int) -> Int {
-        guard isSupportedKeyCode(keyCode), keyCode != primaryKeyCode else {
+    /// Stored when no command hotkey is assigned.
+    public static let commandDisabledKeyCode = 0
+
+    /// Suggested command hotkey: Right Control.  It stays disabled until the
+    /// user assigns it, so it cannot collide with another app by default.
+    public static let suggestedCommandKeyCode = 62
+
+    /// An optional second or third hotkey must stay distinct from every key
+    /// already in use, otherwise one physical press would mean two things.
+    public static func sanitizedOptionalKeyCode(_ keyCode: Int, takenKeyCodes: Set<Int>) -> Int {
+        guard isSupportedKeyCode(keyCode), !takenKeyCodes.contains(keyCode) else {
             return translationDisabledKeyCode
         }
         return keyCode
+    }
+
+    /// First free key in the preference order, or the disabled value.
+    public static func defaultOptionalKeyCode(
+        takenKeyCodes: Set<Int>,
+        preferenceOrder: [Int] = translationPreferenceOrder
+    ) -> Int {
+        for candidate in preferenceOrder where !takenKeyCodes.contains(candidate) {
+            if isSupportedKeyCode(candidate) { return candidate }
+        }
+        return translationDisabledKeyCode
+    }
+
+    public static func optionalDefinition(
+        forKeyCode keyCode: Int,
+        takenKeyCodes: Set<Int>
+    ) -> HotkeyDefinition? {
+        let sanitized = sanitizedOptionalKeyCode(keyCode, takenKeyCodes: takenKeyCodes)
+        guard sanitized != translationDisabledKeyCode else { return nil }
+        return definition(forKeyCode: sanitized)
+    }
+
+    /// The translation hotkey is optional and must stay distinct from the
+    /// dictation hotkey, otherwise one physical press would mean two things.
+    public static func sanitizedTranslationKeyCode(_ keyCode: Int, primaryKeyCode: Int) -> Int {
+        sanitizedOptionalKeyCode(keyCode, takenKeyCodes: [primaryKeyCode])
+    }
+
+    /// The command hotkey must differ from both the dictation and the
+    /// translation hotkey.
+    public static func sanitizedCommandKeyCode(
+        _ keyCode: Int,
+        primaryKeyCode: Int,
+        translationKeyCode: Int
+    ) -> Int {
+        sanitizedOptionalKeyCode(keyCode, takenKeyCodes: [primaryKeyCode, translationKeyCode])
+    }
+
+    public static func commandDefinition(
+        forKeyCode keyCode: Int,
+        primaryKeyCode: Int,
+        translationKeyCode: Int
+    ) -> HotkeyDefinition? {
+        optionalDefinition(
+            forKeyCode: keyCode,
+            takenKeyCodes: [primaryKeyCode, translationKeyCode]
+        )
     }
 
     /// Preference order for an automatically assigned translation hotkey.
@@ -175,11 +229,8 @@ public struct HotkeyDefinition: Equatable, Sendable {
 
     /// Suggests a translation hotkey when the user picks a target language and
     /// has none assigned.  Never returns the dictation key.
-    public static func defaultTranslationKeyCode(primaryKeyCode: Int) -> Int {
-        for candidate in translationPreferenceOrder where candidate != primaryKeyCode {
-            if isSupportedKeyCode(candidate) { return candidate }
-        }
-        return translationDisabledKeyCode
+    public static func defaultTranslationKeyCode(primaryKeyCode: Int, commandKeyCode: Int = 0) -> Int {
+        defaultOptionalKeyCode(takenKeyCodes: [primaryKeyCode, commandKeyCode])
     }
 
     /// Returns the second hotkey's definition, or `nil` when it is disabled or

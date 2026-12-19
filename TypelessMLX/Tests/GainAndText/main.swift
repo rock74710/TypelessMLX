@@ -294,3 +294,260 @@ func testPreviewPunctuation() {
 }
 testPreviewPunctuation()
 print("TypelessCoreAIGainAndTextTests passed")
+
+func testSnippetWholeUtteranceAndBoundaries() {
+    let mail = Snippet(trigger: "我的信箱", expansion: "schsu@example.com")
+    let block = Snippet(trigger: "會議連結", expansion: "線上會議\nhttps://example.com/room/42\n密碼 1234")
+    let sign = Snippet(trigger: "sig", expansion: "Best regards,\nSC Hsu")
+    let expander = SnippetExpander(snippets: [mail, block, sign])
+
+    let whole = expander.apply("我的信箱。")
+    expect(whole.text == "schsu@example.com", "a lone trigger must expand verbatim")
+    expect(whole.expandedIDs == [mail.id], "the matched snippet must be reported")
+    expect(expander.apply(" 會議連結 ").text == block.expansion, "multi-line expansion must keep newlines")
+    expect(expander.apply("我的信箱？？").text == "schsu@example.com", "trailing punctuation must be ignored")
+    expect(expander.apply("SIG").text == sign.expansion, "whole-utterance match ignores case")
+
+    // In-sentence ASCII matching keeps the vocabulary word-boundary rule.
+    expect(expander.apply("請在 sig 後面簽名").text == "請在 Best regards,\nSC Hsu 後面簽名",
+           "an ASCII trigger expands as a complete word")
+    expect(expander.apply("design 文件").text == "design 文件", "sig must not match inside design")
+
+    // An unconfirmed Chinese trigger stays literal inside a sentence.
+    expect(expander.apply("請用我的信箱寄給我").text == "請用我的信箱寄給我",
+           "an unconfirmed Chinese trigger must not expand mid-sentence")
+    let confirmed = SnippetExpander(snippets: [
+        Snippet(trigger: "我的信箱", expansion: "schsu@example.com", chineseBoundaryConfirmed: true)
+    ])
+    expect(confirmed.apply("請用我的信箱寄給我").text == "請用schsu@example.com寄給我",
+           "a confirmed Chinese trigger expands mid-sentence")
+
+    // The longest enabled trigger wins at the same position.
+    let longest = SnippetExpander(snippets: [
+        Snippet(trigger: "會議", expansion: "MEET", chineseBoundaryConfirmed: true),
+        Snippet(trigger: "會議連結", expansion: "https://example.com/room/42", chineseBoundaryConfirmed: true)
+    ])
+    expect(longest.apply("請看會議連結然後回覆").text == "請看https://example.com/room/42然後回覆",
+           "the longest trigger must win at the same position")
+
+    let disabled = SnippetExpander(snippets: [
+        Snippet(trigger: "我的信箱", expansion: "schsu@example.com", isEnabled: false)
+    ])
+    expect(disabled.apply("我的信箱").text == "我的信箱", "a disabled snippet must not expand")
+    expect(disabled.apply("我的信箱").expandedIDs.isEmpty, "a disabled snippet reports no expansion")
+    expect(SnippetExpander(snippets: []).apply("我的信箱").text == "我的信箱", "no snippets means no change")
+}
+
+func testSnippetValidationAndPersistence() {
+    let suiteName = "TypelessCoreAIGainAndTextTests-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    let store = SnippetStore(defaults: defaults, storageKey: "snippets")
+    expect(!store.hasUnreadableData, "a first run has no stored bytes to fail on")
+
+    expect(store.validate(trigger: "  ", expansion: "x") == .emptyTrigger, "a blank trigger must be refused")
+    expect(store.validate(trigger: "x", expansion: " \n ") == .emptyExpansion, "a blank expansion must be refused")
+
+    guard case .success(let saved) = store.add(trigger: " 我的信箱 ", expansion: "schsu@example.com") else {
+        fatalError("a valid snippet must save")
+    }
+    expect(saved.trigger == "我的信箱", "the trigger must be stored without surrounding spaces")
+    expect(saved.isEnabled, "a new snippet must start enabled")
+    expect(store.validate(trigger: "我的信箱", expansion: "y") == .duplicateTrigger,
+           "a duplicate trigger must be refused")
+    expect(store.validate(trigger: "我的信箱", expansion: "y", editingID: saved.id) == nil,
+           "editing a snippet must not collide with itself")
+    if case .failure(let error) = store.add(trigger: "我的信箱", expansion: "y") {
+        expect(error == .duplicateTrigger, "add must report the duplicate")
+    } else {
+        fatalError("a duplicate trigger must not be added")
+    }
+    expect(store.snippets.count == 1, "a refused snippet must not be stored")
+
+    let reloaded = SnippetStore(defaults: defaults, storageKey: "snippets")
+    expect(reloaded.snippets.first?.id == saved.id, "snippets must survive reload")
+    expect(reloaded.apply("我的信箱").text == "schsu@example.com", "a reloaded snippet must expand")
+    var edited = saved
+    edited.expansion = "sc@example.com"
+    expect(reloaded.update(edited) == nil, "a valid edit must save")
+    expect(reloaded.apply("我的信箱").text == "sc@example.com", "an edit must take effect")
+    expect(reloaded.setEnabled(id: saved.id, isEnabled: false), "a snippet can be disabled")
+    expect(reloaded.apply("我的信箱").expandedIDs.isEmpty, "a disabled snippet must not expand")
+    expect(reloaded.delete(id: saved.id), "a snippet can be deleted")
+    expect(reloaded.snippets.isEmpty, "a deleted snippet must be gone")
+
+    // Unreadable stored bytes must disable expansion without destroying them.
+    defaults.set(Data("not json".utf8), forKey: "snippets")
+    let broken = SnippetStore(defaults: defaults, storageKey: "snippets")
+    expect(broken.hasUnreadableData, "unreadable bytes must be reported")
+    expect(broken.snippets.isEmpty, "unreadable bytes must not produce snippets")
+    expect(broken.apply("我的信箱").text == "我的信箱", "dictation must continue without snippets")
+    expect(defaults.data(forKey: "snippets") == Data("not json".utf8),
+           "unreadable bytes must be preserved for the user")
+    expect(broken.validate(trigger: "x", expansion: "y") == .storageUnreadable,
+           "unreadable data must refuse new snippets instead of hiding them")
+    if case .failure(let failure) = broken.add(trigger: "x", expansion: "y") {
+        expect(failure == .storageUnreadable, "add must report the storage defect")
+    } else {
+        fatalError("add must not report success while nothing is stored")
+    }
+    expect(!broken.delete(id: UUID()), "unreadable data must refuse deletion")
+    expect(!broken.setEnabled(id: UUID(), isEnabled: false), "unreadable data must refuse edits")
+    expect(defaults.data(forKey: "snippets") == Data("not json".utf8),
+           "a refused change must leave the stored bytes alone")
+}
+testSnippetWholeUtteranceAndBoundaries()
+testSnippetValidationAndPersistence()
+
+func testContextPrivacyPolicyRefusesEveryUnsafeCase() {
+    let excluded = ContextPrivacyPolicy.excludedBundleIDs(
+        fromStoredList: " com.1password.1password \n\n com.example.vault \n"
+    )
+    expect(excluded == ["com.1password.1password", "com.example.vault"],
+           "the exclusion list must ignore blank lines and surrounding spaces")
+
+    func request(
+        isEnabled: Bool = true,
+        isNativeSpeechModel: Bool = true,
+        isDictationRole: Bool = true,
+        isHistoryRetry: Bool = false,
+        hasField: Bool = true,
+        hasSelectionRange: Bool = true,
+        secureInputActive: Bool = false,
+        isSecureField: Bool = false,
+        bundleIdentifier: String? = "com.apple.TextEdit",
+        fieldRole: String? = "AXTextArea"
+    ) -> ContextReadRequest {
+        ContextReadRequest(
+            isEnabled: isEnabled, isNativeSpeechModel: isNativeSpeechModel,
+            isDictationRole: isDictationRole, isHistoryRetry: isHistoryRetry,
+            hasField: hasField, hasSelectionRange: hasSelectionRange,
+            secureInputActive: secureInputActive, isSecureField: isSecureField,
+            bundleIdentifier: bundleIdentifier, fieldRole: fieldRole
+        )
+    }
+    func decide(_ value: ContextReadRequest) -> ContextReadDecision {
+        ContextPrivacyPolicy.decide(value, excludedBundleIDs: excluded)
+    }
+
+    expect(decide(request()) == .allowed, "an ordinary text area must be allowed")
+    expect(decide(request(isEnabled: false)) == .featureOff, "the switch must stop the read")
+    expect(decide(request(isNativeSpeechModel: false)) == .notNativeModel,
+           "only the native recognizer can use the terms")
+    expect(decide(request(isDictationRole: false)) == .notDictation, "other hotkeys must not read")
+    expect(decide(request(isHistoryRetry: true)) == .historyRetry, "a retry has no live field")
+    expect(decide(request(secureInputActive: true)) == .secureInput, "secure input must stop the read")
+    expect(decide(request(isSecureField: true)) == .secureField, "a password field must stop the read")
+    expect(decide(request(hasField: false)) == .noTarget, "no field means no read")
+    expect(decide(request(hasSelectionRange: false)) == .noTarget, "no cursor means no read")
+    expect(decide(request(bundleIdentifier: nil)) == .unknownApp,
+           "an unidentifiable app must not be read")
+    expect(decide(request(bundleIdentifier: "com.example.vault")) == .excludedApp,
+           "an excluded app must not be read")
+    expect(decide(request(fieldRole: "AXWebArea")) == .unsupportedRole,
+           "an unsupported role must not be read")
+    expect(decide(request(fieldRole: nil)) == .unsupportedRole, "an unknown role must not be read")
+    expect(ContextPrivacyPolicy.defaultExcludedBundleIDs.contains("com.1password.1password"),
+           "password managers must be excluded by default")
+}
+
+func testContextTermExtractionOrdersTermsNearestTheCursor() {
+    let text = "會議紀錄由陳怡君整理。專案代號 TypelessCoreAI 與 breeze_asr_25 都要保留。最後確認人是林志明"
+    let terms = ContextTermExtractor.extract(from: text)
+    expect(!terms.isEmpty, "a paragraph must produce candidate terms")
+    expect(terms.contains("林志明"), "a name next to the cursor must be kept")
+    expect(terms.contains("TypelessCoreAI"), "an identifier must be kept")
+    expect(terms.contains("breeze_asr_25"), "an identifier with underscores must be kept")
+    guard let near = terms.firstIndex(of: "林志明"), let far = terms.firstIndex(of: "TypelessCoreAI") else {
+        fatalError("both terms must be present")
+    }
+    expect(near < far, "terms nearest the cursor must come first")
+    expect(terms.contains("陳怡君"), "a name further from the cursor must still be kept")
+    expect(terms.allSatisfy { $0.count >= 2 }, "single characters are never offered as hints")
+    expect(terms.count <= ContextTermExtractor.maxCandidateTerms, "the candidate cap must hold")
+
+    // A single appearance is enough, and ordinary lowercase words are kept.
+    expect(ContextTermExtractor.extract(from: "the quick brown fox").contains("quick"),
+           "a lowercase word must be accepted")
+    expect(ContextTermExtractor.extract(from: "a b c").isEmpty,
+           "single letters are not useful hints")
+    expect(ContextTermExtractor.extract(from: "").isEmpty, "empty text produces no terms")
+    expect(ContextTermExtractor.extract(from: text, maxTerms: 3).count <= 3, "the cap must hold")
+
+    // Only the last 600 characters can ever be considered.
+    let long = String(repeating: "甲", count: 1000) + "蘇智賢"
+    expect(ContextTermExtractor.extract(from: long).contains("蘇智賢"),
+           "the text nearest the cursor must survive the 600-character bound")
+}
+testContextPrivacyPolicyRefusesEveryUnsafeCase()
+testContextTermExtractionOrdersTermsNearestTheCursor()
+
+func testCommandRewriteValidatorProtectsTheSelection() {
+    let validator = CommandResultValidator()
+    let source = "我們下午三點在 3 樓會議室討論 https://example.com/plan 的細節"
+
+    func check(_ candidate: String, instruction: String = "改短一點")
+        -> Result<String, CommandRewriteFailure> {
+        validator.validate(original: source, instruction: instruction, candidate: candidate)
+    }
+
+    guard case .success(let accepted) = check("下午三點在 3 樓會議室討論 https://example.com/plan") else {
+        fatalError("a faithful rewrite must be accepted")
+    }
+    expect(accepted.contains("https://example.com/plan"), "the accepted text must keep the address")
+
+    if case .success = check("   ") { fatalError("blank output must be refused") }
+    expect(check("").failureReason == .emptyOutput, "empty output must be refused")
+    expect(check(source).failureReason == .unchanged, "unchanged output must be refused")
+    expect(check("以下是改寫：下午三點開會 3 https://example.com/plan").failureReason == .instructionLeak,
+           "a preamble must be refused")
+    expect(check("```\n下午三點 3 https://example.com/plan\n```").failureReason == .instructionLeak,
+           "a code block is refused outright, not unwrapped")
+    expect(check("「3 樓」改成三樓 https://example.com/plan 請確認").failureReason == nil,
+           "quotation marks the model kept must not be stripped away")
+    expect(check("下午三點在樓上會議室討論 https://example.com/plan").failureReason == .lostNumberOrURL,
+           "a dropped number must be refused")
+    expect(check("下午三點在 3 樓會議室討論細節").failureReason == .lostNumberOrURL,
+           "a dropped address must be refused")
+    expect(check(String(repeating: "很長的改寫 3 https://example.com/plan ", count: 20)).failureReason
+           == .lengthOutOfRange, "an output over three times the source must be refused")
+    expect(check("3").failureReason == .lengthOutOfRange,
+           "an output far shorter than the source needs a summary instruction")
+    expect(check("3 樓 https://example.com/plan", instruction: "幫我摘要").failureReason == nil,
+           "a summary instruction allows a much shorter result")
+    expect(validator.validate(original: source, instruction: "  ", candidate: "下午三點 3 https://example.com/plan")
+           .failureReason == .emptyInstruction, "an empty instruction must be refused")
+
+    // Full-width digits count as the same number.
+    let widened = validator.validate(
+        original: "費用 3000 元",
+        instruction: "改正式一點",
+        candidate: "費用為 ３０００ 元整"
+    )
+    expect(widened.failureReason == nil, "a full-width number must count as preserved")
+
+    expect(CommandRewriteFailure.timeout.note.hasSuffix("選取文字未變更。"),
+           "every failure must say the document was left alone")
+    expect(CommandResultValidator.maxSelectionLength == 4000, "the selection cap is part of the contract")
+
+    // A short selection must not be replaced by a long answer.
+    let shortSource = CommandResultValidator()
+    expect(shortSource.validate(
+        original: "好",
+        instruction: "寫一篇",
+        candidate: String(repeating: "很長的文章", count: 40)
+    ).failureReason == .lengthOutOfRange, "a short selection must not be buried by a long answer")
+    expect(shortSource.validate(
+        original: "好",
+        instruction: "改正式一點",
+        candidate: "沒問題，請依指示辦理"
+    ).failureReason == nil, "a reasonable rewrite of a short selection is accepted")
+}
+
+extension Result where Success == String, Failure == CommandRewriteFailure {
+    var failureReason: CommandRewriteFailure? {
+        if case .failure(let failure) = self { return failure }
+        return nil
+    }
+}
+testCommandRewriteValidatorProtectsTheSelection()

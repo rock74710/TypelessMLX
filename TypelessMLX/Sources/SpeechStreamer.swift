@@ -1,6 +1,7 @@
 import Foundation
 import Speech
 import AVFoundation
+import TypelessCoreAISpeechBackendPolicy
 
 /// Serves two purposes:
 /// 1. **Live preview**: streams partial SFSpeechRecognizer results to RecordingOverlay
@@ -156,6 +157,7 @@ class SpeechStreamer {
     /// falls back exactly once to the existing SFSpeechRecognizer path.
     func transcribe(audioURL: URL, language: String?,
                     contextualStrings: [String] = [],
+                    fieldContextualStrings: [String] = [],
                     completion: @escaping (Result<String, Error>) -> Void) {
         let locale = Self.locale(for: language)
         let gate = CompletionGate(completion: completion)
@@ -187,10 +189,24 @@ class SpeechStreamer {
 
                 do {
                     try Task.checkCancellation()
+                    // Field terms are only merged in when this locale's
+                    // on-device assets are already installed, so the request
+                    // cannot trigger a download that carries them.
+                    var requestStrings = contextualStrings
+                    if !fieldContextualStrings.isEmpty {
+                        if await ModernSpeechTranscriber.hasInstalledAssets(for: locale) {
+                            requestStrings = SpeechBackendPolicy.mergedContextualStrings(
+                                dictionary: contextualStrings,
+                                field: fieldContextualStrings
+                            )
+                        } else {
+                            logInfo("SpeechStreamer", "backend=modern assets not installed; field terms dropped")
+                        }
+                    }
                     let text = try await ModernSpeechTranscriber.shared.transcribe(
                         audioURL: audioURL,
                         locale: locale,
-                        contextualStrings: contextualStrings
+                        contextualStrings: requestStrings
                     )
                     try Task.checkCancellation()
 
@@ -212,6 +228,7 @@ class SpeechStreamer {
                         audioURL: audioURL,
                         locale: locale,
                         contextualStrings: contextualStrings,
+                        fieldContextualStrings: fieldContextualStrings,
                         requestID: requestID,
                         gate: gate,
                         startedAt: requestStartedAt,
@@ -233,6 +250,7 @@ class SpeechStreamer {
                 audioURL: audioURL,
                 locale: locale,
                 contextualStrings: contextualStrings,
+                fieldContextualStrings: fieldContextualStrings,
                 requestID: requestID,
                 gate: gate,
                 startedAt: requestStartedAt,
@@ -245,6 +263,7 @@ class SpeechStreamer {
         audioURL: URL,
         locale: Locale,
         contextualStrings: [String],
+        fieldContextualStrings: [String] = [],
         requestID: Int,
         gate: CompletionGate,
         startedAt: Date,
@@ -274,7 +293,21 @@ class SpeechStreamer {
 
         let request = SFSpeechURLRecognitionRequest(url: audioURL)
         request.shouldReportPartialResults = false
-        request.contextualStrings = contextualStrings
+        // Text taken from another application's field may only be sent to a
+        // request that is proven to stay on this machine.  When that cannot
+        // be guaranteed, the field terms are dropped and recognition runs
+        // exactly as it does without context awareness.
+        let plan = SpeechBackendPolicy.legacyRequestPlan(
+            dictionary: contextualStrings,
+            field: fieldContextualStrings,
+            supportsOnDeviceRecognition: rec.supportsOnDeviceRecognition
+        )
+        request.contextualStrings = plan.contextualStrings
+        if plan.requiresOnDeviceRecognition {
+            request.requiresOnDeviceRecognition = true
+        } else if !fieldContextualStrings.isEmpty {
+            logInfo("SpeechStreamer", "backend=legacy on-device unavailable; field terms dropped")
+        }
 
         let task = rec.recognitionTask(with: request) { [weak self] result, error in
             guard let self = self else { return }
@@ -292,6 +325,24 @@ class SpeechStreamer {
                 )
             } else if let error = error {
                 logWarn("SpeechStreamer", "backend=legacy failed locale=\(locale.identifier) reason=\(error.localizedDescription)")
+                // Requiring on-device recognition can fail where the ordinary
+                // request would have worked.  Context awareness must never
+                // cost the user their dictation, so the request is retried
+                // once without the field terms.
+                if plan.requiresOnDeviceRecognition {
+                    logInfo("SpeechStreamer", "backend=legacy retry without field terms")
+                    self.startLegacyTranscription(
+                        audioURL: audioURL,
+                        locale: locale,
+                        contextualStrings: contextualStrings,
+                        fieldContextualStrings: [],
+                        requestID: requestID,
+                        gate: gate,
+                        startedAt: startedAt,
+                        fallbackReason: "on-device request failed"
+                    )
+                    return
+                }
                 self.completeTranscription(
                     .failure(error),
                     requestID: requestID,

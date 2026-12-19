@@ -57,6 +57,15 @@ final class ModernSpeechTranscriber {
         SpeechTranscriber.isAvailable
     }
 
+    /// Whether this exact locale's on-device assets are already installed.
+    ///
+    /// Field-derived context terms are only allowed on a request that needs no
+    /// download, so the caller can prove the text stays on this machine.
+    static func hasInstalledAssets(for locale: Locale) async -> Bool {
+        guard SpeechTranscriber.isAvailable else { return false }
+        return containsExact(locale, in: await SpeechTranscriber.installedLocales)
+    }
+
     /// Transcribes a completed audio file with the exact requested locale.
     ///
     /// This method throws for every capability, locale, asset, I/O, and

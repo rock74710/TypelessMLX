@@ -137,6 +137,16 @@ class StatusBarController {
             menu.addItem(translationHint)
         }
 
+        if let command = appState.commandHotkeyDefinition {
+            let commandHint = NSMenuItem(
+                title: "\(command.displayName) → 語音指令改寫選取文字",
+                action: nil,
+                keyEquivalent: ""
+            )
+            commandHint.isEnabled = false
+            menu.addItem(commandHint)
+        }
+
         menu.addItem(NSMenuItem.separator())
         menu.addItem(outputLanguageMenuItem())
         menu.addItem(translationEngineMenuItem())

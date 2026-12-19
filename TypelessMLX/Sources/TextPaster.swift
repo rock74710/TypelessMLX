@@ -64,6 +64,58 @@ class TextPaster {
     private static func role(of field: AXUIElement?) -> String? {
         field.flatMap { attribute($0, kAXRoleAttribute) as? String }
     }
+    /// The accessibility role of a captured target's field, for the context
+    /// privacy decision.  Nil means the role could not be read.
+    static func fieldRole(of target: PasteTarget) -> String? {
+        role(of: target.field)
+    }
+    /// Whether the captured field is a password field.
+    ///
+    /// A field with no subrole is an ordinary field, so it is not treated as
+    /// secure here.  A field whose role cannot be read is refused earlier, by
+    /// the supported-role check in `ContextPrivacyPolicy`.
+    static func fieldLooksSecure(_ target: PasteTarget) -> Bool {
+        guard let field = target.field else { return true }
+        guard let subrole = attribute(field, kAXSubroleAttribute) as? String else { return false }
+        return subrole == (kAXSecureTextFieldSubrole as String)
+    }
+    /// Longest an Accessibility request may block the caller.
+    static let contextMessagingTimeout: Float = 0.2
+    /// Reads the text the user has selected in the captured field.
+    ///
+    /// Nil means the field does not report its selected text; the caller must
+    /// then refuse the command rather than guess at what would be replaced.
+    static func selectedText(in target: PasteTarget) -> String? {
+        guard let field = target.field else { return nil }
+        AXUIElementSetMessagingTimeout(field, contextMessagingTimeout)
+        guard let value = attribute(field, kAXSelectedTextAttribute) as? String,
+              !value.isEmpty else { return nil }
+        return value
+    }
+    /// Reads at most `limit` characters immediately in front of the cursor.
+    ///
+    /// Only a bounded range is requested.  The whole field value is never
+    /// fetched, so an unrelated part of the user's document is never copied
+    /// into this process just to be thrown away.
+    static func textBeforeCursor(in target: PasteTarget, limit: Int) -> String? {
+        guard limit > 0, let field = target.field, let selection = target.selection else { return nil }
+        let cursor = selection.location
+        guard cursor > 0 else { return nil }
+        AXUIElementSetMessagingTimeout(field, contextMessagingTimeout)
+        let length = min(cursor, limit)
+        var range = CFRange(location: cursor - length, length: length)
+        guard let axRange = AXValueCreate(.cfRange, &range) else { return nil }
+        var value: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(
+            field,
+            kAXStringForRangeParameterizedAttribute as CFString,
+            axRange,
+            &value
+        ) == .success, let text = value as? String else { return nil }
+        // A field that answers with more than was asked for is not trusted.
+        guard text.utf16.count <= length else { return nil }
+        return text.isEmpty ? nil : text
+    }
     static var secureInputActive: Bool {
         if IsSecureEventInputEnabled() { return true }
         guard let field = focusedField() else { return false }

@@ -186,4 +186,54 @@ testDefaultTranslationKeyCode()
 testKeyDownAndKeyUpTransitions()
 testModifierFlagRawValueMapping()
 testHoldReleaseDuringPreparationCancelsLateStart()
+func testThreeHotkeysStayDistinct() {
+    let dictation = HotkeyDefinition.defaultDefinition.keyCode   // 61, Right Option
+    let translation = 54                                         // Right Command
+    let command = 62                                             // Right Control
+
+    expect(HotkeyDefinition.commandDisabledKeyCode == 0, "a disabled command hotkey stores zero")
+    expect(HotkeyDefinition.suggestedCommandKeyCode == 62, "Right Control is the suggested command key")
+
+    // Each role refuses a key another role already uses.
+    expect(HotkeyDefinition.sanitizedCommandKeyCode(
+        dictation, primaryKeyCode: dictation, translationKeyCode: translation
+    ) == HotkeyDefinition.commandDisabledKeyCode, "the command key cannot be the dictation key")
+    expect(HotkeyDefinition.sanitizedCommandKeyCode(
+        translation, primaryKeyCode: dictation, translationKeyCode: translation
+    ) == HotkeyDefinition.commandDisabledKeyCode, "the command key cannot be the translation key")
+    expect(HotkeyDefinition.sanitizedCommandKeyCode(
+        command, primaryKeyCode: dictation, translationKeyCode: translation
+    ) == command, "a free key is accepted")
+    expect(HotkeyDefinition.sanitizedCommandKeyCode(
+        HotkeyDefinition.capsLockKeyCode, primaryKeyCode: dictation, translationKeyCode: translation
+    ) == HotkeyDefinition.commandDisabledKeyCode, "an unsupported key is refused")
+
+    expect(HotkeyDefinition.commandDefinition(
+        forKeyCode: command, primaryKeyCode: dictation, translationKeyCode: translation
+    )?.keyCode == command, "an accepted command key resolves to a definition")
+    expect(HotkeyDefinition.commandDefinition(
+        forKeyCode: translation, primaryKeyCode: dictation, translationKeyCode: translation
+    ) == nil, "a colliding command key resolves to no definition")
+    expect(HotkeyDefinition.commandDefinition(
+        forKeyCode: HotkeyDefinition.commandDisabledKeyCode,
+        primaryKeyCode: dictation, translationKeyCode: translation
+    ) == nil, "a disabled command key resolves to no definition")
+
+    // The automatic translation key never takes the command key.
+    expect(HotkeyDefinition.defaultTranslationKeyCode(
+        primaryKeyCode: dictation, commandKeyCode: 54
+    ) == 62, "the suggested translation key skips the command key")
+    expect(HotkeyDefinition.defaultTranslationKeyCode(primaryKeyCode: dictation) == 54,
+           "with no command key the existing suggestion is unchanged")
+
+    // The generalized helper underlying all three roles.
+    expect(HotkeyDefinition.sanitizedOptionalKeyCode(62, takenKeyCodes: [61, 54]) == 62,
+           "a free key passes the taken-key check")
+    expect(HotkeyDefinition.sanitizedOptionalKeyCode(54, takenKeyCodes: [61, 54]) == 0,
+           "a taken key is refused")
+    expect(HotkeyDefinition.defaultOptionalKeyCode(
+        takenKeyCodes: Set(HotkeyDefinition.supportedDefinitions.map(\.keyCode))
+    ) == 0, "with every key taken there is no suggestion")
+}
+testThreeHotkeysStayDistinct()
 print("TypelessCoreAIHotkeySupportTests passed")

@@ -129,4 +129,56 @@ public enum SpeechBackendPolicy {
     private static func isASCIIAlphaNumeric(_ scalar: Unicode.Scalar) -> Bool {
         isASCIILetter(scalar) || (48...57).contains(scalar.value)
     }
+
+    /// Merges the user dictionary with field-derived context terms.
+    ///
+    /// The dictionary always comes first.  Context terms may only use the
+    /// places left over, so turning context awareness on can never push a
+    /// term the user typed themselves out of the request.
+    public static func mergedContextualStrings(
+        dictionary: [String],
+        field: [String],
+        maxCount: Int = 40,
+        maxLength: Int = 80
+    ) -> [String] {
+        normalizedContextualStrings(dictionary + field, maxCount: maxCount, maxLength: maxLength)
+    }
+
+    /// What a legacy recognition request should carry.
+    ///
+    /// Field-derived terms are only allowed together with on-device-only
+    /// recognition.  Keeping the rule here lets an offline test prove that the
+    /// two always travel together.
+    public struct LegacyRequestPlan: Equatable, Sendable {
+        public let contextualStrings: [String]
+        public let requiresOnDeviceRecognition: Bool
+
+        public init(contextualStrings: [String], requiresOnDeviceRecognition: Bool) {
+            self.contextualStrings = contextualStrings
+            self.requiresOnDeviceRecognition = requiresOnDeviceRecognition
+        }
+    }
+
+    public static func legacyRequestPlan(
+        dictionary: [String],
+        field: [String],
+        supportsOnDeviceRecognition: Bool,
+        maxCount: Int = 40,
+        maxLength: Int = 80
+    ) -> LegacyRequestPlan {
+        guard !field.isEmpty, supportsOnDeviceRecognition else {
+            return LegacyRequestPlan(
+                contextualStrings: normalizedContextualStrings(
+                    dictionary, maxCount: maxCount, maxLength: maxLength
+                ),
+                requiresOnDeviceRecognition: false
+            )
+        }
+        return LegacyRequestPlan(
+            contextualStrings: mergedContextualStrings(
+                dictionary: dictionary, field: field, maxCount: maxCount, maxLength: maxLength
+            ),
+            requiresOnDeviceRecognition: true
+        )
+    }
 }

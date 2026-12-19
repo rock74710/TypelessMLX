@@ -163,6 +163,22 @@ struct GeneralSettingsTab: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            Section(header: Text("語音指令"),
+                    footer: Text("先選取文字，再按指令快捷鍵說出要求，例如「改短一點」。改寫未通過檢查、逾時或按 Esc 取消時，完全不會變更文件。原始選取文字會先存入歷史，可按「還原原文」取回。")) {
+                Picker("指令快捷鍵", selection: $appState.commandHotkeyKeyCode) {
+                    Text("停用").tag(HotkeyDefinition.commandDisabledKeyCode)
+                    ForEach(availableCommandHotkeys, id: \.keyCode) { definition in
+                        Text(definition.displayName).tag(definition.keyCode)
+                    }
+                }
+                Text("建議使用 Right Control。可用的鍵不含聽寫鍵與翻譯鍵。")
+                    .font(.caption).foregroundColor(.secondary)
+                if let note = CommandRewriter.availabilityNote() {
+                    Text(note).font(.caption).foregroundColor(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
             Section("錄音裝置") {
                 Picker("輸入裝置", selection: $appState.inputDeviceUID) {
                     Text("系統預設").tag("")
@@ -233,7 +249,15 @@ struct GeneralSettingsTab: View {
 
     /// The dictation hotkey is excluded, so one key never means two things.
     private var availableTranslationHotkeys: [HotkeyDefinition] {
-        HotkeyDefinition.supportedDefinitions.filter { $0.keyCode != appState.hotkeyKeyCode }
+        HotkeyDefinition.supportedDefinitions.filter {
+            $0.keyCode != appState.hotkeyKeyCode && $0.keyCode != appState.commandHotkeyKeyCode
+        }
+    }
+
+    private var availableCommandHotkeys: [HotkeyDefinition] {
+        HotkeyDefinition.supportedDefinitions.filter {
+            $0.keyCode != appState.hotkeyKeyCode && $0.keyCode != appState.translationHotkeyKeyCode
+        }
     }
 
     private func openTranslationLanguageSettings() {
@@ -300,6 +324,16 @@ struct GeneralSettingsTab: View {
         // accept the press transition so a key released after opening the
         // settings window cannot overwrite the current choice.
         guard definition.isKeyDown(for: modifierState) else { return false }
+
+        // The dictation key wins over the other roles, but silently stealing
+        // the command key would leave the user wondering where it went.
+        guard definition.keyCode != appState.commandHotkeyKeyCode else {
+            finishHotkeyCapture(
+                message: "此鍵已用於指令快捷鍵，請先變更指令快捷鍵",
+                isError: true
+            )
+            return true
+        }
 
         appState.hotkeyKeyCode = definition.keyCode
         finishHotkeyCapture(
@@ -452,6 +486,29 @@ struct ModelSettingsTab: View {
                 VocabularyRulesView()
             }
 
+            Section(header: Text("情境感知"),
+                    footer: Text("開啟後，每次聽寫開始時讀取目前輸入欄位中游標前最多 600 字。App 只在本機從這段文字取出候選詞（可能的人名、英文字與識別字、兩到六字的中文詞），交給 macOS 原生語音辨識當提示。原文與候選詞不寫入日誌或歷史，聽寫結束即丟棄。密碼欄位與排除清單中的 App 不讀取。")) {
+                Toggle("讀取游標前文字作為辨識提示", isOn: $appState.enableContextAwareness)
+                if appState.selectedModel.modelType != "macos" {
+                    Text("目前模型不是 macOS 原生語音辨識，此功能不會讀取文字。")
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                Text("排除的 App（一行一個 bundle ID）").font(.caption).foregroundColor(.secondary)
+                TextEditor(text: $appState.contextExcludedBundleIDsRaw)
+                    .font(.body.monospaced())
+                    .frame(height: 80)
+                Button("還原預設排除清單") {
+                    appState.contextExcludedBundleIDsRaw =
+                        ContextPrivacyPolicy.defaultExcludedBundleIDs.joined(separator: "\n")
+                }
+            }
+
+            Section(header: Text("片語展開"),
+                    footer: Text("說出觸發詞，貼上預存的整段文字，例如說「我的信箱」輸出完整地址。展開的文字會逐字保留換行與網址，不送標點整理。翻譯快捷鍵不展開片語。")) {
+                Toggle("啟用片語展開", isOn: $appState.enableSnippets)
+                SnippetsView()
+            }
+
             Section(header: Text("自訂詞典"),
                     footer: Text("一行一個詞，macOS 原生語音辨識可使用這些詞作為辨識提示，最多 40 個詞，每詞最多 80 字元。")) {
                 TextEditor(text: $dictionaryTerms)
@@ -526,12 +583,19 @@ private struct HistoryEntryView: View {
                 Text("• \(String(format: "%.1fs", entry.duration)) • \(entry.model)")
                 if let gain = entry.gainDB { Text("• \(Int(gain)) dB") }
             }.font(.caption).foregroundColor(.secondary)
+            if entry.isCommand, !entry.originalText.isEmpty {
+                Text("指令模式原文").font(.caption).foregroundColor(.secondary)
+            }
             HStack {
                 if !entry.text.isEmpty {
                     Button("複製") { appState.copyHistory(entry.id) }
                     Button("複製原文") { appState.copyHistory(entry.id, original: true) }
                     Button("還原原文") { appState.restoreOriginal(entry.id) }
-                    Button("建立錯詞對照") { editingRule = true }
+                    // A rewritten selection is not an ASR mistake, so the
+                    // correction editor does not apply to it.
+                    if !entry.isCommand {
+                        Button("建立錯詞對照") { editingRule = true }
+                    }
                 }
                 if let recovery = entry.recoveryID, appState.recoveryStore?.url(for: recovery) != nil {
                     Button("重試錄音") { HotkeyManager.shared.retryHistory(entry) }
@@ -622,5 +686,133 @@ private struct VocabularyRuleEditor: View {
                 }.disabled(!confirmed)
             }
         }.padding(20).frame(width: 440)
+    }
+}
+
+// MARK: - Snippets (A-053)
+
+private struct SnippetsView: View {
+    @State private var snippets = SnippetService.shared.snippets
+    @State private var editing: SnippetDraft?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if SnippetService.shared.hasUnreadableData {
+                Text("已儲存的片語無法讀取，本次啟動不展開片語。原始資料已保留，請回報後再新增。")
+                    .font(.caption).foregroundColor(.red)
+            }
+            if snippets.isEmpty {
+                Text("還沒有片語。按「新增片語」開始。").font(.caption).foregroundColor(.secondary)
+            }
+            ForEach(snippets) { snippet in
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Toggle(snippet.trigger, isOn: Binding(
+                            get: { snippets.first(where: { $0.id == snippet.id })?.isEnabled ?? false },
+                            set: { value in
+                                _ = SnippetService.shared.setEnabled(id: snippet.id, isEnabled: value)
+                                refresh()
+                            }
+                        ))
+                        Button("編輯") { editing = SnippetDraft(snippet) }.controlSize(.small)
+                        Button("刪除", role: .destructive) {
+                            _ = SnippetService.shared.delete(id: snippet.id)
+                            refresh()
+                        }.controlSize(.small)
+                    }
+                    Text(snippet.expansion)
+                        .font(.caption).foregroundColor(.secondary)
+                        .lineLimit(3).textSelection(.enabled)
+                }
+            }
+            Button("新增片語") { editing = SnippetDraft() }
+        }
+        .onAppear { refresh() }
+        .sheet(item: $editing) { draft in
+            SnippetEditor(draft: draft) { refresh() }
+        }
+    }
+
+    private func refresh() { snippets = SnippetService.shared.snippets }
+}
+
+/// One snippet being added or edited.  A new draft carries no stored ID.
+private struct SnippetDraft: Identifiable {
+    let id: UUID
+    let existingID: UUID?
+    var trigger: String
+    var expansion: String
+    var chineseBoundaryConfirmed: Bool
+
+    init() {
+        id = UUID()
+        existingID = nil
+        trigger = ""
+        expansion = ""
+        chineseBoundaryConfirmed = false
+    }
+
+    init(_ snippet: Snippet) {
+        id = snippet.id
+        existingID = snippet.id
+        trigger = snippet.trigger
+        expansion = snippet.expansion
+        chineseBoundaryConfirmed = snippet.chineseBoundaryConfirmed
+    }
+}
+
+private struct SnippetEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State var draft: SnippetDraft
+    let onSaved: () -> Void
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(draft.existingID == nil ? "新增片語" : "編輯片語").font(.headline)
+            TextField("觸發詞（例：我的信箱）", text: $draft.trigger)
+            Text("展開文字").font(.caption).foregroundColor(.secondary)
+            TextEditor(text: $draft.expansion)
+                .font(.body.monospaced())
+                .frame(height: 120)
+                .border(Color.secondary.opacity(0.3))
+            Toggle("允許中文觸發詞在句中展開", isOn: $draft.chineseBoundaryConfirmed)
+            Text("整句只有觸發詞時一定會展開。勾選後，中文觸發詞出現在句子中間也會展開，請先確認不會改到其他詞。")
+                .font(.caption).foregroundColor(.secondary)
+            if let error { Text(error).foregroundColor(.red).font(.caption) }
+            HStack {
+                Button("取消") { dismiss() }
+                Spacer()
+                Button("儲存") { save() }
+            }
+        }.padding(20).frame(width: 440)
+    }
+
+    private func save() {
+        if let existingID = draft.existingID {
+            let snippet = Snippet(
+                id: existingID,
+                trigger: draft.trigger,
+                expansion: draft.expansion,
+                isEnabled: SnippetService.shared.snippets.first { $0.id == existingID }?.isEnabled ?? true,
+                chineseBoundaryConfirmed: draft.chineseBoundaryConfirmed
+            )
+            if let failure = SnippetService.shared.update(snippet) {
+                error = failure.message
+                return
+            }
+        } else {
+            let result = SnippetService.shared.add(
+                trigger: draft.trigger,
+                expansion: draft.expansion,
+                chineseBoundaryConfirmed: draft.chineseBoundaryConfirmed
+            )
+            if case .failure(let failure) = result {
+                error = failure.message
+                return
+            }
+        }
+        onSaved()
+        dismiss()
     }
 }

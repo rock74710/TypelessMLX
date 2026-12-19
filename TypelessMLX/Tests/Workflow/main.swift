@@ -386,4 +386,31 @@ check(cancelledTicket.isExpired(at: 11) &&
       !cancelledTicket.consume(at: 11, currentProcessID: 42, targetIsValid: true),
       "cancelled confirmation ticket cannot be used")
 
+func testCommandRecordKeepsTheOriginalSelection() throws {
+    let selection = "我們下午三點開會"
+    let record = TranscriptionRecord(
+        text: "下午三點開會",
+        duration: 2,
+        model: "macos",
+        originalText: selection,
+        isCommand: true
+    )
+    check(record.isCommand, "a command rewrite must be marked")
+    check(record.originalText == selection, "the selected text must be recoverable")
+
+    let data = try JSONEncoder().encode([record])
+    let reloaded = try JSONDecoder().decode([TranscriptionRecord].self, from: data)
+    check(reloaded.first?.isCommand == true, "the mark must survive a save and load")
+    check(reloaded.first?.originalText == selection, "the original must survive a save and load")
+
+    // History written before this feature has no isCommand field.
+    let legacy = """
+    [{"id":"\(UUID().uuidString)","text":"舊紀錄","timestamp":0,"duration":1,"model":"macos"}]
+    """
+    let old = try JSONDecoder().decode([TranscriptionRecord].self, from: Data(legacy.utf8))
+    check(old.first?.isCommand == false, "older history must decode as ordinary dictation")
+    check(old.first?.originalText == "舊紀錄", "older history keeps its text")
+}
+try testCommandRecordKeepsTheOriginalSelection()
+
 print("TypelessCoreAIWorkflowTests passed")

@@ -59,20 +59,23 @@ public struct TranscriptionRecord: Identifiable, Codable {
     public var gainDB: Double?
     public var gainChanges: [Double]?
     public var schemaVersion: Int
+    /// True for a voice-command rewrite.  `originalText` then holds the text
+    /// that was selected in the user's document, so it can be restored.
+    public var isCommand: Bool
 
     public init(id: UUID = UUID(), text: String, duration: TimeInterval, model: String,
                 originalText: String? = nil, substitutedText: String? = nil, refinedText: String? = nil,
                 delivery: DeliveryResult = .retained, failureReason: String? = nil,
                 recoveryID: String? = nil, phase: DictationPhase = .awaitingInput, gainDB: Double? = nil,
-                gainChanges: [Double]? = nil) {
+                gainChanges: [Double]? = nil, isCommand: Bool = false) {
         self.id = id; self.text = text; self.timestamp = Date(); self.duration = duration; self.model = model
         self.originalText = originalText ?? text; self.substitutedText = substitutedText; self.refinedText = refinedText
         self.delivery = delivery; self.failureReason = failureReason; self.recoveryID = recoveryID
-        self.phase = phase; self.gainDB = gainDB; self.gainChanges = gainChanges; self.schemaVersion = 2
+        self.phase = phase; self.gainDB = gainDB; self.gainChanges = gainChanges; self.schemaVersion = 2; self.isCommand = isCommand
     }
     private enum CodingKeys: String, CodingKey {
         case id, text, timestamp, duration, model, originalText, substitutedText, refinedText, delivery
-        case failureReason, recoveryID, phase, gainDB, gainChanges, schemaVersion
+        case failureReason, recoveryID, phase, gainDB, gainChanges, schemaVersion, isCommand
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -91,5 +94,6 @@ public struct TranscriptionRecord: Identifiable, Codable {
         gainDB = try c.decodeIfPresent(Double.self, forKey: .gainDB)
         gainChanges = try c.decodeIfPresent([Double].self, forKey: .gainChanges)
         schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        isCommand = try c.decodeIfPresent(Bool.self, forKey: .isCommand) ?? false
     }
 }

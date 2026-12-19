@@ -123,4 +123,45 @@ testOtherChineseRegionsDoNotMatchTaiwan()
 testModernAvailabilityAndLocaleGate()
 testLocaleNormalizationIsCaseAndSeparatorStableButStrict()
 testContextualStringNormalization()
+
+func testDictionaryKeepsPriorityOverContextTerms() {
+    let dictionary = ["TypelessCoreAI", "Breeze-ASR"]
+    let merged = SpeechBackendPolicy.mergedContextualStrings(
+        dictionary: dictionary, field: ["林志明", "TypelessCoreAI"]
+    )
+    expect(Array(merged.prefix(2)) == dictionary, "the user dictionary must come first")
+    expect(merged.count == 3, "a duplicate field term must not be added twice")
+
+    let full = (1...40).map { "term\($0)" }
+    let capped = SpeechBackendPolicy.mergedContextualStrings(dictionary: full, field: ["林志明"])
+    expect(capped == full, "a full dictionary must not be displaced by field terms")
+    expect(SpeechBackendPolicy.mergedContextualStrings(dictionary: [], field: []).isEmpty,
+           "no terms means an empty request")
+}
+
+func testFieldTermsTravelOnlyWithOnDeviceRecognition() {
+    let dictionary = ["TypelessCoreAI"]
+    let field = ["林志明"]
+
+    let allowed = SpeechBackendPolicy.legacyRequestPlan(
+        dictionary: dictionary, field: field, supportsOnDeviceRecognition: true
+    )
+    expect(allowed.requiresOnDeviceRecognition, "field terms require on-device recognition")
+    expect(allowed.contextualStrings == dictionary + field, "both sources reach the request")
+
+    let refused = SpeechBackendPolicy.legacyRequestPlan(
+        dictionary: dictionary, field: field, supportsOnDeviceRecognition: false
+    )
+    expect(!refused.requiresOnDeviceRecognition, "without on-device support nothing is forced")
+    expect(refused.contextualStrings == dictionary, "field terms are dropped, the dictionary stays")
+
+    let noField = SpeechBackendPolicy.legacyRequestPlan(
+        dictionary: dictionary, field: [], supportsOnDeviceRecognition: true
+    )
+    expect(!noField.requiresOnDeviceRecognition,
+           "with context awareness off the request is unchanged")
+    expect(noField.contextualStrings == dictionary, "the dictionary is sent as before")
+}
+testDictionaryKeepsPriorityOverContextTerms()
+testFieldTermsTravelOnlyWithOnDeviceRecognition()
 print("TypelessCoreAISpeechBackendPolicyTests passed")
