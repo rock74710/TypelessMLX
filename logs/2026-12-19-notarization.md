@@ -15,3 +15,7 @@
 ## 待辦
 
 擁有者建立 notarytool 認證（Apple ID 與 app-specific password）後才能實際送件。公證後的 Gatekeeper 放行、強化執行階段下的麥克風與輔助使用行為尚未實機驗證。`release-notes/TypelessCoreAI-1.4.0.md` 的簽章說明待 Q-054-2 決定是否更正。
+
+## 2026-12-19 後續：改以 Developer ID 重新發布
+
+擁有者決定不申請公證，改用 Developer ID 重新簽署並換掉 GitHub v1.4.0 的資產。DMG 與 `.sha256` 已覆蓋上傳，發行說明末段改寫簽章說明並新增「2026-12-19 資產更新」一節。以重新下載的資產核對：SHA-256 相符，DMG 與其中的 App 皆為 Developer ID 簽章含強化執行階段。公開 repo 的 `build-app.sh` 與 `release-notes` 變更尚未推送，待 Q-057-1 決定。

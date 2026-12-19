@@ -8,11 +8,11 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-056 決定不公證，改以 Developer ID 重新建置並換掉 GitHub 資產。成品已備妥於 `build/TypelessCoreAI-1.4.0.dmg`，待 Q-056-1 的回答。A-053 三項功能見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
+目前工作: A-057 已把 v1.4.0 的 GitHub 資產換成 Developer ID 版本並更新發行說明。公開 repo 的原始碼變更待 Q-057-1 的回答。A-053 三項功能見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
 
-已驗證: App 與 DMG 皆為 Developer ID 簽章，含強化執行階段與安全時間戳記，`codesign --verify --deep --strict` 通過；`spctl` 如預期回報 `Unnotarized Developer ID`；A-053 的七個離線測試執行檔亦通過（2026-12-19）。
+已驗證: 從 GitHub 重新下載 v1.4.0 資產核對，SHA-256 與同頁 `.sha256` 相符（`a6fa56bf…`），DMG 與其中的 App 皆為 Developer ID 簽章含強化執行階段，`codesign --verify --deep --strict` 通過（2026-12-19）。
 
-下一步: 擁有者以 `./build-app.sh --install` 確認強化執行階段下的麥克風與輔助使用權限正常，再回答 Q-056-1 決定是否換上公開資產。A-053 design.md 的 V-5 與 V-6 仍待實機執行。A-026 的 origin、建置腳本及 LINE 驗證仍待處理。
+下一步: 回答 Q-057-1 決定是否把 `build-app.sh` 與 `release-notes` 變更推上公開 repo。A-053 design.md 的 V-5 與 V-6 仍待實機執行。A-026 的 origin、建置腳本及 LINE 驗證仍待處理。
 
 封存紀錄: .agentflow/devlog.archive.md（A-001 至 A-051）。
 
@@ -204,9 +204,41 @@ Q-051-1 已實作：在選單列或偏好設定選擇日文／英文而尚未設
 
   建議預設：先不要，等你在本機確認強化執行階段下的麥克風與輔助使用權限正常之後再換。換掉已發布的資產不易回復，而且舊資產的 SHA-256 已經對外公告過。
 
-  - ans:
+  - ans:已審核，可以更新
+
+  Handled Q-056-1 in Reply / A-057
 
 ---
 
 # → 詢問 / A-057 (schsu)
+
++ 我審好了，可以更新上github，記得寫relesnote
+
+# → 回覆 / A-057
+
+* _2026-12-19 12:58:10 +0800_
+
+1. 「我審好了，可以更新上github，記得寫relesnote」
+
+   已換上資產並更新發行說明：[v1.4.0](https://github.com/rock74710/TypelessCoreAI/releases/tag/v1.4.0)。
+
+   `TypelessCoreAI-1.4.0.dmg` 與 `TypelessCoreAI-1.4.0.dmg.sha256` 都已覆蓋為 Developer ID 版本。發行說明末段改寫了簽章說明，補上首次啟動的右鍵開啟步驟，並新增「2026-12-19 資產更新」一節，說明先前誤用 Apple Development 憑證、程式內容未變、以及新的 SHA-256。同樣的文字也寫入 `release-notes/TypelessCoreAI-1.4.0.md`。
+
+   已驗證：從 GitHub 重新下載資產核對，SHA-256 為 `a6fa56bf83d9774d54b22d271402201bfaee093642975dca2540e9c8c0a0a744`，與同頁的 `.sha256` 相符；DMG 本身是 Developer ID 簽章含安全時間戳記；掛載後 App 為 Developer ID 簽章、`flags=0x10000(runtime)`，`codesign --verify --deep --strict` 通過。
+
+   未驗證：別台 Mac 上的實際首次啟動流程。沒有公證票證，使用者仍需右鍵開啟一次。
+
+   此次改動的人工程式碼審查風險我評為**低**：只換簽章與說明文字，App 程式內容與 1.4.0 相同，且已用重新下載的資產核對。
+
+## Questions (batched — each with a suggested default)
+
+- Q-057-1: 公開 repo 的 main 還沒有這次的 `build-app.sh` 與 `release-notes` 變更。要照既有做法累加一個 squash commit 推上去嗎？
+
+  建議預設：要。否則公開樹的建置腳本仍會簽出無法分發的 Apple Development 版本。
+
+  - ans:
+
+---
+
+# → 詢問 / A-058 (schsu)
 

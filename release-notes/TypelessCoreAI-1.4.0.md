@@ -30,4 +30,8 @@
 
 App 需要 macOS 13 或更新版本。翻譯輸出需要 macOS 26 或更新版本：系統翻譯需要已安裝的語言包，AFM 需要 Apple Intelligence 可用。Cohere 需要 Apple Silicon。Breeze Core AI 需要 Apple Silicon 和 macOS 27 或更新版本。
 
-App 已使用 Developer ID 簽署，未經 Apple 公證。macOS 可能阻擋首次啟動。
+App 已使用 Developer ID 簽署，並啟用強化執行階段與安全時間戳記，未經 Apple 公證。首次啟動時 macOS 會顯示無法驗證開發者：請在 Finder 對 App 按右鍵選「打開」，或到「系統設定 → 隱私權與安全性」按「仍要打開」。
+
+### 2026-12-19 資產更新
+
+先前上傳的 DMG 誤用了僅供本機開發的 Apple Development 憑證簽署，在其他 Mac 上無法正常開啟。已改用 Developer ID 重新簽署並重新上傳，App 程式內容與 1.4.0 相同。新的 SHA-256 為 `a6fa56bf83d9774d54b22d271402201bfaee093642975dca2540e9c8c0a0a744`，請以同頁的 `.sha256` 檔核對。
