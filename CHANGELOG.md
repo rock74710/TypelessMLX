@@ -2,20 +2,21 @@
 
 ## [Unreleased]
 
-### 1.5.0 候選（尚未發布）
+## [1.5.0] - 尚未發布
 
-- 新增片語展開：說出觸發詞即貼上預存的整段文字。預設沒有任何片語。
-- 新增情境感知：開啟後，macOS 原生辨識會收到游標前文字抽出的候選詞。預設關閉。
-- 新增語音指令模式：設定指令快捷鍵後，選取文字再說出指令即可改寫選取內容。預設停用。
+### 新增
+- **片語展開**：說出觸發詞即貼上預存的整段文字，可在「偏好設定 → 模型」管理。預設沒有任何片語。
+- **情境感知**：開啟後，macOS 原生辨識會收到游標前文字抽出的候選詞，提高人名與專有名詞的準確度。預設關閉，並內建密碼管理程式的排除清單。
+- **語音指令模式**：設定指令快捷鍵後，選取文字再說出要求即可改寫選取內容。預設停用。
+
+### 改善
+- 發布用的 App、套件內的 Breeze 助手與 DMG 改以強化執行階段與安全時間戳記簽署。
+- `build-app.sh` 新增 `--notarize`，供日後申請 Apple 公證使用。
 - `scripts/test-upgrade.sh` 補上先前遺漏的 `TypelessCoreAITranslationTests`。
 
-發布前須先完成 `artifacts/A-053-three-features/design.md` 的 V-5 與 V-6 實機驗證。
+- [發行說明](release-notes/TypelessCoreAI-1.5.0.md)
 
-## [1.4.1] - 2026-12-19
-
-- 發布用的 App 與 DMG 改以強化執行階段與安全時間戳記簽署，DMG 本身也已簽署。功能與 1.4.0 相同。
-- `build-app.sh` 新增 `--notarize`，供日後申請 Apple 公證使用。
-- [發行說明](release-notes/TypelessCoreAI-1.4.1.md)
+發布前須先完成 `.agentflow/artifacts/A-053-three-features/design.md` 的 V-5 與 V-6 實機驗證。
 
 ## [1.4.0] - 2026-12-18
 
