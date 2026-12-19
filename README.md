@@ -98,6 +98,15 @@ Apple 系統翻譯需要先在系統設定下載語言包。缺少語言包、�
 
 App 和 DMG 會產生在 `build/`。使用 `./build-app.sh --install` 安裝到 `/Applications/TypelessCoreAI.app`。可用 `SIGN_IDENTITY` 指定固定的 Apple 簽章身分。臨時驗證可使用 `./build-app.sh --allow-adhoc`。
 
+發布用的建置使用 `./build-app.sh --notarize`。此選項要求 Developer ID Application 簽章身分，加上強化執行階段與安全時間戳記，然後把 App 與 DMG 送交 Apple 公證並蓋上票證。先建立一次 notarytool 認證：
+
+```bash
+xcrun notarytool store-credentials TypelessCoreAI \
+  --apple-id <apple-id> --team-id <TEAMID> --password <app-specific-password>
+```
+
+認證名稱可用 `NOTARY_PROFILE` 更改。
+
 App 保留既有 bundle ID，以沿用原有偏好設定。從舊版升級時，先結束 TypelessMLX。若曾啟用舊版登入啟動，請關閉舊版的登入項目，再從新 App 設定。日誌位於 `~/Library/Logs/TypelessCoreAI/`。
 
 ## 架構與日誌

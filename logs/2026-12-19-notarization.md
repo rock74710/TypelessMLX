@@ -1,0 +1,17 @@
+# 2026-12-19 Apple 公證準備
+
+## 做了什麼
+
+依 Q-052-1 的授權，為 1.4.0 準備 Apple 公證。`build-app.sh` 新增 `--notarize`：要求 Developer ID Application 身分，加上強化執行階段與安全時間戳記，改成內層先簽、套件後簽（移除 `--deep`），再送交 App 與 DMG 公證、蓋票證、重算 SHA-256，最後以 `spctl` 驗收。Q-053-1 與 Q-053-2 依建議維持現狀，不需改動程式。
+
+## 改了哪些檔案
+
+`build-app.sh`（公證流程與簽章旗標）、`README.md`（發布建置與認證建立說明）、`.agentflow/devlog.md`（A-054 紀錄）。
+
+## 問題與決定
+
+發現已發布的 1.4.0 DMG 實際是 Apple Development 簽章，沒有強化執行階段，與紀錄中「Developer ID 簽章」的說法不符。Apple Development 無法通過公證，所以 1.4.0 必須用 Developer ID 重新建置並重新上傳資產。外部審查指出兩項缺陷並已修正：DMG 送件前未自行簽章、以 SHA-1 指紋提供的 `SIGN_IDENTITY` 被誤判為非 Developer ID。驗證建置覆寫了本機 `build/TypelessCoreAI-1.4.0.dmg`，與旁邊的 `.sha256` 不再相符；GitHub 上的資產未受影響。
+
+## 待辦
+
+擁有者建立 notarytool 認證（Apple ID 與 app-specific password）後才能實際送件。公證後的 Gatekeeper 放行、強化執行階段下的麥克風與輔助使用行為尚未實機驗證。`release-notes/TypelessCoreAI-1.4.0.md` 的簽章說明待 Q-054-2 決定是否更正。

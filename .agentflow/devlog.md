@@ -8,11 +8,11 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-053 片語展開、情境感知、語音指令模式已實作並通過離線檢查，見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
+目前工作: A-054 公證準備已完成（`build-app.sh --notarize`），送件待 Q-054-1、Q-054-2 的回答與你建立 notarytool 認證。A-053 三項功能見 [tracker.md](artifacts/A-053-three-features/tracker.md)。
 
-已驗證: 本機 `swift build -c release`、七個離線測試執行檔與 `./build-app.sh` 全部通過（2026-12-19）。
+已驗證: 以 Developer ID 身分完整跑過 `./build-app.sh`，App 與內層助手取得強化執行階段與安全時間戳記，`codesign --verify --deep --strict` 通過；A-053 的七個離線測試執行檔亦通過（2026-12-19）。
 
-下一步: 擁有者實機執行 design.md 的 V-5 與 V-6，並回答 Q-053-1、Q-053-2、Q-052-1。A-026 的 origin、建置腳本及 LINE 驗證仍待處理。
+下一步: 回答 Q-054-1、Q-054-2 後建立認證並重新建置、公證、重新上傳 1.4.0 資產。擁有者仍需實機執行 A-053 design.md 的 V-5 與 V-6。A-026 的 origin、建置腳本及 LINE 驗證仍待處理。
 
 封存紀錄: .agentflow/devlog.archive.md（A-001 至 A-051）。
 
@@ -83,11 +83,15 @@ Q-051-1 已實作：在選單列或偏好設定選擇日文／英文而尚未設
 
   - ans:依建議
 
+  Handled Q-053-1 in Reply / A-054
+
 - Q-053-2: 語音指令是否要實作提案的 Cmd+C 備援？在不提供 `AXSelectedText` 的 App 裡，目前會顯示原因並拒絕執行，不會動到文件。
 
   建議預設：先不要。備援必須先保存再還原剪貼簿，遇到其他程式同時寫入剪貼簿時風險較高；先用實機確認有多少常用 App 真的需要它。
 
   - ans:依建議
+
+  Handled Q-053-2 in Reply / A-054
 
 - Q-052-1: 是否要為 1.4.0 申請 Apple 公證？（沿用上一輪，尚未回答）
 
@@ -98,4 +102,42 @@ Q-051-1 已實作：在選單列或偏好設定選擇日文／英文而尚未設
 ---
 
 # → 詢問 / A-054 (schsu)
+
++ godev
+
+# → 回覆 / A-054
+
+* _2026-12-19 12:32:40 +0800_
+
+依 A-053 的三則回答執行：Q-053-1 不另案強制本機辨識，Q-053-2 不實作 Cmd+C 備援，Q-052-1 要為 1.4.0 申請 Apple 公證。前兩項不需改動程式。
+
+公證的準備工作已完成，送件本身還缺你的認證。`build-app.sh` 新增 `--notarize`：它要求 Developer ID Application 身分，加上強化執行階段（hardened runtime）與安全時間戳記，先簽內層的 `typeless-coreai` 與主執行檔再簽套件（移除不適用於送件的 `--deep`），然後送交 App 與 DMG 公證、蓋上票證、重算 SHA-256，最後用 `spctl` 檢查。缺認證時腳本會先擋下並列出建立指令。
+
+發現一項與紀錄不符的事實：已發布的 1.4.0 DMG 其實是 **Apple Development** 簽章，沒有強化執行階段，也沒有安全時間戳記。Apple Development 身分無法通過公證，也無法在他人電腦上通過 Gatekeeper。因此公證 1.4.0 必須用 Developer ID 重新建置並重新上傳資產，不只是補送件。
+
+已驗證（本機）：`bash -n` 通過；以 Developer ID 身分完整跑過 `./build-app.sh`，App 與內層助手都取得 `flags=0x10000(runtime)` 與安全時間戳記，`codesign --verify --deep --strict` 通過，DMG 產出；SHA-1 指紋形式的 `SIGN_IDENTITY` 可正確解析為憑證名稱；DMG 簽章與 `spctl` 檢查行為正確（目前回報 `Unnotarized Developer ID` 並以非零狀態結束，公證完成後才會通過）。
+
+未驗證：實際送件、票證蓋附與公證後的 Gatekeeper 放行。這些要等認證建立後才能跑。強化執行階段下的麥克風、輔助使用與 Python 子行程行為也尚未實機確認；程式沒有使用 Apple Events，所以不需要額外的 entitlement。
+
+一項副作用：本機 `build/TypelessCoreAI-1.4.0.dmg` 已被這次驗證建置覆寫，和旁邊的 `.sha256` 不再相符。已發布到 GitHub 的資產未受影響。
+
+此次改動的人工程式碼審查風險我評為**低**：只動建置腳本與說明文件，不動 App 程式；最壞情況是發布建置失敗，不會影響已安裝的使用者。外部審查提出的兩項缺陷（DMG 未簽章、SHA-1 身分被誤拒）都已修正並重新驗證。
+
+## Questions (batched — each with a suggested default)
+
+- Q-054-1: 要我引導你建立 notarytool 認證，然後用 Developer ID 重新建置、公證並重新上傳 1.4.0 的資產嗎？
+
+  建議預設：要。這是讓 1.4.0 真正可分發的唯一路徑；建立認證需要你的 Apple ID 與 app-specific password，我不會也不應代為持有。
+
+  - ans:
+
+- Q-054-2: `release-notes/TypelessCoreAI-1.4.0.md` 與 GitHub 發行說明寫「App 已使用 Developer ID 簽署」，與實際資產不符。要更正嗎？
+
+  建議預設：要。若 Q-054-1 選擇重新發布，更正後的說法會變成「已簽署並公證」；若暫不重發，至少要改成 Apple Development 簽章並說明無法在他機開啟。
+
+  - ans:
+
+---
+
+# → 詢問 / A-055 (schsu)
 
