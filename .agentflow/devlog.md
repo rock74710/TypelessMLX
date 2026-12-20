@@ -602,3 +602,21 @@ Q-051-1 已實作：在選單列或偏好設定選擇日文／英文而尚未設
    `TypelessMLX/Info.plist`：`CFBundleShortVersionString` 1.5.0 → 1.6.0，`CFBundleVersion` 11 → 12。
 
    已驗證：重新建置安裝後，`/Applications/TypelessCoreAI.app` 讀到 1.6.0（build 12）。
+
+3. 「更新上 GitHub 然後好好寫 Release Note」
+
+   已發布：https://github.com/rock74710/TypelessCoreAI/releases/tag/v1.6.0（Latest）
+
+   私有 repo：`feat/apple-speech-transcriber` 推上 origin，再 `--no-ff` 合併進 main 並推送（`ec8733c..c638fcc`）。新增 `release-notes/TypelessCoreAI-1.6.0.md`，CHANGELOG 的 `[Unreleased]` 結成 `[1.6.0]`。
+
+   公開 repo：公開樹重設到 `origin/main` 後同步 12 個檔案（8 個修改、4 個新檔：`DoubleTapDetector.swift`、`UsageStore.swift`、`CJKSpacing.swift`、`UsageStatistics.swift`），推上 `101da7b..574e62b` 與標籤 `v1.6.0`，快轉，未 force push。依既有做法未同步 `CHANGELOG.md` 與 `release-notes/`。
+
+   **第一次打包攔下一個問題**：`build-app.sh` 的預設識別碼回退選到 Apple Development，和 A-057 那次一樣。已刪除該 DMG，改用 `SIGN_IDENTITY="Developer ID Application: Jungle Tech LLC. (K4GSKH5YM9)"` 重新建置。
+
+   已驗證：公開樹 `./scripts/test-upgrade.sh` 七個測試執行檔全部通過；App 與 DMG 皆為 Developer ID 簽章，App 旗標 `0x10000(runtime)`，`codesign --verify --deep --strict` 通過，DMG 含安全時間戳記；從 GitHub 下載資產後 `shasum -c` 通過；Latest release 為 v1.6.0。
+
+   未驗證：實機手感。門檻、雙擊、空格與熱力圖那四項離線測不出來。未公證。
+
+## Questions (batched — each with a suggested default)
+
+- None.
