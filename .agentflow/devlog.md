@@ -579,3 +579,26 @@ Q-051-1 已實作：在選單列或偏好設定選擇日文／英文而尚未設
 
 # → 詢問 / A-067 (schsu)
 
+
+設定視窗的說明文字靠左對齊。
+
+* _2026-12-20_
+
+1. 「你這邊要靠左對齊吧」「這個頁面還有別的需要修向左對齊的部份」
+
+   `SettingsView.swift` 的說明文字對齊方式本來不一致。少數有 `.frame(maxWidth: .infinity, alignment: .leading)`，多數沒有，所以在 macOS Form 裡置中，長句還被截成一行加省略號。
+
+   加了兩個共用元件：`settingsNote()` view modifier 與 `sectionFooter(_:)`。兩者都設定 `fixedSize(vertical:)`、`multilineTextAlignment(.leading)` 與靠左 frame。六處 Section footer 改用 `sectionFooter`，29 處 caption 說明文字改用 `settingsNote()`。
+
+   已驗證：`swift build -c release` 通過，`./build-app.sh --install` 完成，新版已安裝。
+   未驗證：實際畫面，要你開偏好設定看一眼。
+
+## Questions (batched — each with a suggested default)
+
+- None.
+
+2. 「這次的版本號要設 1.6.0」
+
+   `TypelessMLX/Info.plist`：`CFBundleShortVersionString` 1.5.0 → 1.6.0，`CFBundleVersion` 11 → 12。
+
+   已驗證：重新建置安裝後，`/Applications/TypelessCoreAI.app` 讀到 1.6.0（build 12）。
