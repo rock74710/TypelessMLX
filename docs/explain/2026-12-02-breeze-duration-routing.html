@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breeze 長錄音與 ANE 評估</title>
+<style>
+body { max-width: 45rem; margin: 3rem auto; padding: 0 1.25rem; color: #18272e; background: #f5f8fa; font: 1rem/1.7 system-ui, sans-serif; }
+h1, h2 { line-height: 1.3; }
+blockquote { margin-inline: 0; padding-inline-start: 1rem; border-inline-start: 3px solid #53738d; }
+a { color: #1a537e; }
+</style>
+<main>
+<h1>Breeze 長錄音與 ANE 評估</h1>
+<blockquote>godev 移除專案的整份錄音的 30 秒限制，超過30秒使用coreAI，而低於30秒使用ane架構，與claude code 討論是否可行，可行的話，就開始</blockquote>
+<p>停止錄音後，App 把整份音檔交給 Breeze helper。helper 載入 Core AI 模型，再把辨識文字交回 App。</p>
+<h2>長錄音已支援</h2>
+<p>超過 30 秒時，helper 會在較安靜的位置切段。每段約 7 秒。各段共用同一組模型，文字依錄音順序合併。</p>
+<p>若某段達到 50 token 的解碼上限，helper 會縮短該段後再試。若仍無法完成，App 會回報失敗。開啟「保存辨識失敗的錄音」時，可從歷史記錄重試。</p>
+<p>30 秒整仍可用單一視窗。短錄音可使用既有的 15 秒 GPU 快速模式。此改動可使用現有模型檔。</p>
+<h2>短錄音的 ANE 路徑待驗證</h2>
+<p>Claude Code 確認長錄音可分段辨識。ANE 原型只驗證了單一編碼器層。完整聽寫還需驗證速度、準確率和相容性。散布前還需確認授權。App 目前沿用既有的短錄音路徑。</p>
+</main>
+</html>

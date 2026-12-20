@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LINE 語音輸入卡住調查</title>
+<style>
+body{font:16px/1.7 system-ui,sans-serif;color:#172534;background:#f4f7fa;margin:0}
+main{max-width:840px;margin:auto;padding:2rem 1rem 3rem}
+h1,h2{line-height:1.25} blockquote{margin-left:0;padding-left:1rem;border-left:3px solid #587690}
+table{width:100%;border-collapse:collapse;background:white} th,td{padding:.5rem;text-align:left;vertical-align:top;border-bottom:1px solid #cbd5df}
+code{overflow-wrap:anywhere} a{color:#174c80}
+</style>
+<main>
+<h1>LINE 語音輸入卡住調查</h1>
+<blockquote>godev 幫我調查一下為什麼會在line輸入會卡住</blockquote>
+<p>TypelessCoreAI 先辨識語音，再確認輸入位置，最後送出 Command–V。</p>
+<p><strong>最重要的發現</strong>　當天三次聽寫花了約 24 至 30 秒產生文字。三次都未送出貼上。日誌均記錄 App 回到待機。</p>
+<h2>時間軸</h2>
+<table>
+<thead><tr><th>11 月 30 日（台北）</th><th>來源</th><th>事件</th></tr></thead>
+<tbody>
+<tr><td>13:39:43</td><td>App</td><td>麥克風可用。輔助使用權限顯示未授予。</td></tr>
+<tr><td>13:40:51</td><td>App</td><td>放開快捷鍵後 30.298 秒產生文字。貼上回報 <code>failed</code>。</td></tr>
+<tr><td>13:42:02</td><td>App</td><td>輔助使用權限顯示已授予。</td></tr>
+<tr><td>13:42:38</td><td>App</td><td>放開快捷鍵後 28.348 秒產生文字。貼上回報 <code>retained</code>。</td></tr>
+<tr><td>13:44:31</td><td>App</td><td>放開快捷鍵後 23.539 秒產生文字。貼上再次回報 <code>retained</code>。</td></tr>
+</tbody>
+</table>
+<p>目前缺少失敗當下的目標 App、焦點及剪貼簿狀態。下一次重現需配合記錄這些欄位。</p>
+<h2>對方說了什麼</h2>
+<p>在 LINE 輸入時會卡住。</p>
+<h2>對方提供了什麼</h2>
+<p>使用者提供症狀。本次從 Mac 讀取 <code>~/Library/Logs/TypelessCoreAI/typelesscoreai.log</code>，共 6,783 位元組。</p>
+<p>原工作路徑已不存在。我依 Git 遠端確認 <code>typelesscoreai</code> 是 TypelessMLX 的現有 checkout。</p>
+<h2>我分析看到什麼</h2>
+<ul>
+<li><strong>已驗證：</strong>三次皆使用 Breeze-ASR-25 Core AI。等待主要發生在辨識與文字處理。後兩次從產生文字到放棄貼上只花約 18 毫秒。</li>
+<li><strong>已驗證：</strong>App 先將結果存入歷史。自動貼上會比對程序、視窗、輸入元件及選取範圍。程式也檢查剪貼簿是否被其他操作改動。這些檢查都可能產生 <code>retained</code>。</li>
+<li><strong>推測：</strong>後兩次很可能在第一次檢查目標時就退出，因為它們早於交易的 200 毫秒貼上計時。剪貼簿快照期間變動也會提早退出。</li>
+<li><strong>未確認：</strong>第一次 <code>failed</code> 前的權限快照顯示未授予。該結果也可能來自剪貼簿寫入或按鍵事件建立失敗。</li>
+<li><strong>未確認：</strong>日誌沒有目標 App 或個別檢查結果。現有證據無法確認三次都發生在 LINE，也無法判定哪個 LINE 欄位造成退出。</li>
+</ul>
+<p>先前修正已放寬輔助使用屬性要求。錄音開始時取得的資料，貼上前仍須符合。見提交 <code>e1ee390</code>。</p>
+<p>程式依據見 <code>TypelessMLX/Sources/TextPaster.swift:51–90</code>、<code>TypelessMLX/WorkflowSupport/PasteTransaction.swift:36–83</code> 和 <code>TypelessMLX/Sources/HotkeyManager.swift:317–345</code>。日誌依據見第 12、30–35、49–53、66–70 行。</p>
+<h2>我們能做什麼</h2>
+<p>先確認「卡住時，畫面停在『辨識中』，還是回到待機但 LINE 沒有文字？」</p>
+<p>若結果已在歷史，點「複製」。回到 LINE 輸入框後按 Command–V。</p>
+<p>若要定位貼上失敗，記錄目標 App 識別碼、各項焦點比對結果、剪貼簿變動及耗時。用同一個 LINE 輸入框重現一次。診斷只需狀態資料。</p>
+<section>
+<h2>13:50 重測結果</h2>
+<blockquote>目前line 這邊又卡住了</blockquote>
+<table>
+<thead><tr><th>時間</th><th>來源</th><th>事件</th></tr></thead>
+<tbody>
+<tr><td>13:50:49</td><td>App</td><td>內建麥克風開始錄音。</td></tr>
+<tr><td>13:50:53</td><td>App</td><td>錄音結束，開始辨識。</td></tr>
+<tr><td>13:51:23</td><td>App</td><td>辨識完成。App 保留七字結果，略過貼上，回到待機。</td></tr>
+</tbody></table>
+<h3>對方說了什麼</h3>
+<p>LINE 聽寫再次卡住。</p>
+<h3>對方提供了什麼</h3>
+<p>使用者回報重測結果。本機日誌有同一時段的錄音與貼上紀錄。</p>
+<h3>我分析看到什麼</h3>
+<p><strong>最重要的發現</strong>　Breeze 約 30 秒後產生文字。三毫秒後，App 回報無法確認輸入目標。</p>
+<p>日誌未記錄是哪一項目標檢查失敗。</p>
+<h3>我們能做什麼</h3>
+<p>開啟 TypelessCoreAI 的「歷史」。點選最新結果的「複製」。回到 LINE 輸入框，按 Command–V。</p>
+<p>若要定位失敗原因，可記錄焦點比對結果。診斷只需狀態資料。</p>
+</section>
+<section>
+<h2>定位貼上失敗</h2>
+<blockquote>請不要消極這樣處理，找出問題，然後解決他</blockquote>
+<p>13:51:23 的貼上流程在三毫秒後停止。13:51:46 的另一次操作有送出貼上事件。日誌未記錄那次的目標 App。</p>
+<p>診斷版會記錄哪一項視窗、欄位、選取範圍或剪貼簿檢查失敗。工作流程測試和 Release 編譯通過。</p>
+<p>Mac 停在登入畫面。唯讀探測等了 60 秒，仍未取得 LINE 焦點。簽章程序也一直等待，已停止該程序。</p>
+<p>目前安裝的 App 仍是原版。解鎖後可先讀取 LINE 的焦點狀態，再完成診斷版安裝及修復驗證。</p>
+</section>
+<section>
+<h2>解鎖後的 LINE 測試</h2>
+<blockquote>已解鎖</blockquote>
+<table>
+<thead><tr><th>時間</th><th>事件</th></tr></thead>
+<tbody>
+<tr><td>14:26:46</td><td>Breeze 產生文字。前景已從 LINE 切到 Terminal，App 保留結果。</td></tr>
+<tr><td>14:34:52</td><td>等待原本輸入框的 15 秒期限已到。App 保留結果。</td></tr>
+<tr><td>14:39:39</td><td>使用者切回 LINE。選取範圍相符，但 LINE 回傳了不同的輸入框物件。</td></tr>
+</tbody>
+</table>
+<p>LINE 的輔助使用資料沒有可辨認聊天室的欄位識別碼。同一視窗可顯示多個聊天室。</p>
+<p>若 LINE 更換輸入框物件，修正版需要使用者確認。點選正確的輸入框，再按一次聽寫快捷鍵。</p>
+</section>
+<section>
+<h2>安裝後驗收</h2>
+<p>14:54:40，修正版開始等待 LINE。14:54:47，切回原輸入框後，App 送出貼上事件。</p>
+<p>使用者確認文字有出現。這次未觸發再次按鍵確認。該分支已通過流程測試，仍待實機觸發。</p>
+<p>若 LINE 回報不同的欄位物件，App 會提示再次按快捷鍵。App 會重新擷取並驗證你選定的欄位。</p>
+</section>
+</main>
+</html>

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TypelessMLX 的 Core AI 升級評估</title>
+<style>
+body{margin:0;background:#f6f5ef;color:#202c28;font:17px/1.7 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:2.5rem 1.25rem}
+h1,h2{line-height:1.25} h2{margin-top:2rem}
+blockquote{margin:0 0 1rem;padding-left:1rem;border-left:3px solid #87988e}
+.summary{background:#e2ede6;padding:1rem 1.25rem;border-radius:10px}
+a{color:#075840} code{overflow-wrap:anywhere} li+li{margin-top:.55rem}
+</style>
+</head>
+<body>
+<main>
+<h1>TypelessMLX 的 Core AI 升級評估</h1>
+<blockquote>godev 評估看看能不能升級到coreai 架構</blockquote>
+<p>TypelessMLX 錄完音後，會用 Apple Speech 或 Python／MLX 產生逐字稿。App 再整理文字，貼到原本的視窗。</p>
+<p class="summary"><strong>可以新增 Core AI 後端。</strong> 建議先用它試跑 Breeze-ASR-25，保留既有後端。Core AI 需要 Apple Silicon 與 macOS 27。Breeze 的轉檔、辨識品質和速度仍待實測。</p>
+
+<h2>Core AI 可替換的部分</h2>
+<ul>
+<li>專案目前預設使用 <code>macos-speech</code>。macOS 26 起會優先嘗試 <code>SpeechAnalyzer</code>。精確語系或資產不可用時，App 會走既有相容路徑。<a href="https://developer.apple.com/documentation/speech/speechanalyzer">Apple Speech 文件</a></li>
+<li>Breeze 目前透過 <code>WhisperBridge</code> 呼叫 Python。可在 <code>HotkeyManager</code> 送出最終轉錄的位置加入 Core AI。核心流程是 Swift 讀取錄音、執行模型，再送回逐字稿。</li>
+<li>Core AI 路徑可以省去使用者端的 Python 與 JSON-RPC。模型轉檔仍在開發或發佈時執行。<a href="https://developer.apple.com/documentation/coreai/">Apple Core AI 文件</a></li>
+</ul>
+
+<h2>最大變數是 Breeze 轉檔</h2>
+<p>Apple 的 Core AI Models 1.0.0 已提供 Whisper 轉檔範例、Swift 執行工具和 <code>speech-recognizer</code>。Breeze 以 Whisper large-v2 為基礎。這讓官方範例適合當起點。<a href="https://github.com/apple/coreai-models/releases">Apple 發行紀錄</a> · <a href="https://huggingface.co/MediaTek-Research/Breeze-ASR-25/blob/main/config.json">Breeze 模型設定</a></p>
+<p>從 MediaTek 發佈的原始權重匯出 <code>.aimodel</code>。先檢查音訊特徵、語系 token、初始提示及長錄音切段。逐項確認 Swift 路徑能重現 Breeze 所需行為。</p>
+<p>現有 MLX 8-bit 和 FP16 檔可作為比較基準。先測未量化或低壓縮的 Core AI 版本，再評估壓縮對台灣華語準確率的影響。</p>
+
+<h2>已在這台 Mac 驗證的範圍</h2>
+<p>本機是 Apple Silicon，執行 macOS 27.3 與 Xcode 27.0。Swift 探針以 macOS 13 為部署目標。它在 macOS 27 的版本檢查內引用 <code>AIModel</code>，成功編譯並執行。</p>
+<p><code>otool</code> 確認探針對 Core AI 採用弱連結。這支持保留原部署目標的設計。整個 App 仍需在 macOS 13 至 26 的實際環境驗證啟動及轉錄。</p>
+<p>官方 Swift 套件要求 macOS 27。若直接導入套件，需另查 SwiftPM 的部署限制。優先在相容性試作中驗證低版本 App 的建置和啟動。<a href="https://github.com/apple/coreai-models/releases">官方套件需求</a></p>
+
+<h2>升級順序</h2>
+<ol>
+<li>先用 Apple 範例模型轉錄一段本機 WAV。確認能讀取模型、執行推論並輸出完整文字。</li>
+<li>再轉換 Breeze。用相同音檔比對 MLX Breeze 與 Core AI Breeze。涵蓋台灣華語、中英混說、專有名詞、短句、長句與靜音。</li>
+<li>記錄中文字錯誤率、專有名詞正確率、停止錄音到文字就緒的 P50／P95、首次載入時間、峰值記憶體和模型大小。</li>
+<li>品質和速度符合預期後，再把 Core AI 加成可選後端。驗證取消、模型缺失和推論失敗。以現有後端處理不支援的系統。</li>
+</ol>
+<p>本次完成原始碼檢視、官方資料查核與 Swift 探針。尚未轉換 Breeze、執行語音推論或量測效能。是否改成預設後端，應以同一批錄音的結果決定。</p>
+</main>
+</body>
+</html>

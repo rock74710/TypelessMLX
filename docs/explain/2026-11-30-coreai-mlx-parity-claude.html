@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Code 評估 Breeze Core AI 速度</title>
+<style>
+body{max-width:48rem;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui,sans-serif;color:#172333}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:#f3f6fb;padding:1rem}
+</style>
+</head>
+<body><main>
+<h1>Claude Code 評估 Breeze Core AI 速度</h1>
+<blockquote>詢問claude code 有可能達到mlx時的速度嗎？</blockquote>
+<p>Breeze 先編碼聲音，再逐步解碼。兩個階段都會影響等待時間。</p>
+<p><strong>Claude Code 認為約 0.7 秒有可能，但目前缺乏實測證據。</strong> 在本機原型中，CPU 編碼單獨就約需 1 秒。Claude 建議測試硬體加速、解碼快取與常駐 helper。</p>
+<h2>先量同一件事</h2>
+<p>MLX 暖機後的 0.714 至 0.737 秒是程序內推論。Core AI 的 6.97 秒來自另一段音檔，也含程序啟動。</p>
+<p>Claude 回覆中的「約 6 倍」與「可省約 2.7 秒」來自不同測量。請把它們視為假設。</p>
+<h2>驗證路徑</h2>
+<ol>
+<li>用同一段音檔與解碼設定重測兩套引擎。分開記錄暖機推論與端到端時間。</li>
+<li>測試拆分後的編碼器能否在 GPU 或 ANE 上正確完成推論。</li>
+<li>讓解碼器重用注意力的鍵值，並測量每步耗時。測試常駐 helper 對端到端時間的影響。</li>
+</ol>
+<p>Claude 建議以相同文字品質、暖機中位數約 1.1 秒作為階段門檻。最終再驗證約 0.75 秒。</p>
+<p>本機固定版本的上游程式已有讀寫解碼狀態的範例。Breeze 的相容模型仍需驗證。</p>
+<details><summary>Claude Code 原始回覆</summary><pre># Breeze-ASR-25 在 Core AI 上能否達到 MLX GPU 速度（約 0.7 s）
+
+## 結論
+
+目前**沒有證據**顯示 Core AI 能達到 0.7 s，但也還不能排除。差距大約 6 倍。只靠 CPU 幾乎不可能達到，因為 encoder 單獨在 CPU 上就約 1.0 s，已經超過 0.7 s 的總預算。要追上，必須**同時**做到三件事：KV cache、encoder 改跑 GPU 或 ANE、helper 常駐不再每次啟動。
+
+## 已測得的事實
+
+| 項目 | 數值 | 計時範圍 |
+|---|---|---|
+| MLX 8-bit，合成短句 | 首次 2.207 s，暖機後 0.737 / 0.714 s | 只計 in-process 推論 |
+| Core AI 整體 FP16 CPU，合成短句 | 約 33 s | 含程序啟動，無 encoder 快取，無 KV |
+| Core AI 整體 CPU，17-step 片段 | 79.42 s | 含程序啟動，準備已快取 |
+| Core AI split CPU，17-step 片段 | 6.97 s | 含程序啟動，準備已快取 |
+| split 全新準備加推論 | 11.23 s | — |
+| split 原型拆解 | encoder 約 1.0 s，decoder 約 194 ms/step | 已快取，單獨量測 |
+| split 與整體版的轉寫結果 | 一致 | 17-step 片段 |
+| 整體模型偏好 GPU | 在準備階段卡住 | 早期有時限的實驗 |
+
+由上表推算：
+- 17-step 片段的純推論約 1.0 + 17 × 0.194 ≈ 4.3 s。
+- 6.97 − 4.3 ≈ 2.7 s，推測是程序啟動和模型載入的開銷。這是推論，尚未驗證。
+- **兩邊的數字目前不能直接比較**：
+  - 片段不同。MLX 沒有測 17-step 片段，Core AI 也沒有在合成短句上拆解各階段時間。
+  - 計時範圍不同。MLX 只計 in-process 推論，Core AI 包含程序啟動。
+
+## 0.7 s 的預算算術（假設約 17 steps）
+
+0.7 s ≈ encoder ≤ 0.3 s 加上 17 × ≤ 23 ms/step。
+
+- **Decoder**：有 KV cache 時，每一步大致受權重讀取頻寬限制。Whisper-large 級的 decoder 約 0.9B 參數，FP16 約 1.8 GB/step，8-bit 減半。依晶片頻寬不同，下限大約是每步數 ms 到十幾 ms，所以 23 ms/step 理論上可行。現在的 194 ms/step 主要浪費在兩處：每步重算整個 prefix，以及每步重算 cross projection。
+- **Encoder**：30 s 視窗大約需要 2 TFLOP 量級的運算。在 GPU 或 ANE 上達到 0.3 s 是可能的，在 CPU 上的實測是 1.0 s。
+
+## 各優化手段的預期貢獻（皆為推估，需實測）
+
+| 手段 | 主要影響 | 預期效果 | 風險或未知 |
+|---|---|---|---|
+| 常駐 helper | 程序啟動與載入 | 去掉約 2.7 s，對端到端最大且最確定 | 不影響運算本身 |
+| Cross-KV 預先計算一次 | decoder 每步的 cross projection | decoder 單步大幅下降，可能是最大的運算項 | Core AI 需要多一個輸出或子模型 |
+| Self-KV cache | 每步的 prefix 重算 | 每步成本從 O(n) 降到近似常數 | 不確定 Core AI 是否支援 stateful 輸入輸出；若靠 I/O 張量傳遞 KV，會有拷貝成本 |
+| 固定形狀（最大 token 長度加 mask） | 準備與編譯、ANE 相容性 | 讓 GPU 或 ANE 路徑可行，並避免重新準備 | 準備時間與記憶體 |
+| Encoder 改用 GPU 或 ANE | encoder 1.0 s | **沒有這一步就無法達到 0.7 s** | 先前 GPU 偏好在準備階段卡住 |
+| Decoder 改用 GPU | 每步延遲 | 頻寬比 CPU 好 | 小 batch 時的 dispatch 開銷不確定 |
+| 8-bit 權重 | 頻寬受限的 decoder | 最多約 2 倍 | 不確定 Core AI 是否支援、實際走哪條 kernel；精度需要驗證 |
+
+## 公平比較的條件
+
+1. 同一台機器、同一電源狀態，兩邊都跑**兩個片段**。
+2. 解碼設定相同：greedy、相同的語言和任務 prompt、不輸出 timestamp、相同的最大 token 數，並確認**輸出 token 數一致**、轉寫一致。
+3. 分層計時，各自獨立報告：
+   - 程序啟動
+   - 模型準備
+   - mel 前處理
+   - encoder
+   - 每步 decoder
+   - 端到端
+4. 冷啟動和暖機分開報告。暖機取 N ≥ 10 次，報 median 和 p90。
+5. 主要比較指標是**暖機的 in-process 推論時間**，與 MLX 的計時範圍對齊。端到端時間另外列出。
+
+## 排序後的基準計畫（每步都有時間上限）
+
+0. **建立基線**（≤ 0.5 天）。MLX 和 Core AI split 都在兩個片段上量測分層時間。這一步會產生之後所有比較用的數字。
+1. **常駐 helper**（≤ 0.5 天）。預期 17-step 片段降到約 4.3 s。
+2. **Cross-KV 加 self-KV，固定形狀，先在 CPU 上做**（≤ 2 天）。目標 decoder ≤ 50 ms/step，且轉寫一致。
+3. **Encoder 改用 GPU 或 ANE**（≤ 1.5 天）。準備階段設 120 s 上限，超過就中止。目標 encoder ≤ 0.4 s。
+4. **Decoder 改用 GPU**（≤ 1 天）。目標 ≤ 30 ms/step。
+5. **8-bit 權重**（≤ 1 天，前提是 Core AI 支援）。用來壓低 decoder 單步時間，並且必須驗證精度。
+
+## Go / No-go 判準
+
+- **Go**：完成步驟 1–4 後，同一片段、同樣 token 數下，暖機 in-process 推論 ≤ 1.5 × MLX 暖機 median（約 ≤ 1.1 s），且轉寫一致。之後以 ≤ 0.75 s 為最終目標繼續。
+- **No-go**，符合任一項即停止：
+  - 步驟 3 中，encoder 的 GPU 和 ANE 都在 120 s 內準備失敗，或 encoder 仍 &gt; 0.6 s。
+  - 步驟 2 後 decoder 仍 &gt; 80 ms/step，而且 GPU 版也沒有改善。
+  - 總工時超過約 6.5 天仍未達到 1.1 s。
+
+  No-go 之後的做法：接受 CPU split 加 KV 加常駐 helper 的組合（預估約 1.5–2.5 s，需實測），或重新評估 MLX 或其他後端。
+</pre></details></main></body></html>

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breeze Core AI 長錄音評估</title>
+<style>
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+body { max-width: 47rem; margin: 2.5rem auto; padding: 0 1.25rem; line-height: 1.75; }
+blockquote { margin-inline: 0; padding-inline-start: 1rem; border-inline-start: 3px solid #578985; }
+li + li { margin-top: .65rem; }
+</style>
+<main>
+<h1>Breeze Core AI 長錄音評估</h1>
+<blockquote>與claude code 評估一下要不要改成沒有限制的版本如之前的MLX版本</blockquote>
+<p>以往 App 把整份音檔交給 MLX Whisper。它重用模型，逐窗辨識，再產生整段文字。現在的 Core AI helper 每次只處理一個視窗。</p>
+<p><strong>建議恢復長錄音能力，沿用 Core AI。</strong> 讓 helper 讀取長音檔，並用同一份模型逐段辨識。每段仍限於模型的輸入視窗。App 可移除整份錄音的 30 秒上限。</p>
+<h2>舊版如何做到</h2>
+<p>移除 MLX 前的程式將整份音檔交給 <code>mlx_whisper.transcribe</code>。MLX Whisper 的實作會逐窗處理，並可用先前文字提供上下文。舊 App 的辨識請求仍有 120 秒逾時。<a href="https://github.com/ml-explore/mlx-examples/blob/main/whisper/mlx_whisper/transcribe.py">MLX Whisper 辨識實作</a></p>
+<p>現有模型的 60 秒單窗無法匯出。把同一份合成音檔切成兩段，兩段均成功。測試切點在靜音處，尚未驗證連續口語。<a href="2026-12-02-breeze-60-second-test.html">60 秒試跑</a></p>
+<h2>建議的第一版</h2>
+<ol>
+<li>沿用既有短錄音路徑。長錄音用一次 helper 呼叫。載入模型和 tokenizer 後，依序讀取並辨識各段。</li>
+<li>優先在停頓處切段。測試連續講話跨越切點的情況。若某段觸及 50 個新 token 的上限，將該段縮短後重試。若仍失敗，顯示錯誤並保留救援音檔。</li>
+<li>顯示已處理進度並保留取消功能。為每段設逾時，並在沒有進展時停止。逐段讀檔以控制記憶體。先在錄音結束後辨識，量測延遲後再評估是否在錄音時先跑。</li>
+</ol>
+<h2>我和 Claude Code 的判斷</h2>
+<p>雙方都建議保留 Core AI，採用分段，先通過真實口語驗證。Claude Code 傾向一開始就邊錄邊辨識，並在短視窗模型可用時重用預熱的 GPU helper。我建議先做錄完才分段的原型。它可以先測切點品質與處理速度，再決定是否值得改錄音流程。</p>
+<p>目前 Core AI 有 300 秒的辨識期限。長錄音應改以每段逾時和進度停滯作為判斷，並保留取消及救援。若任一段失敗，App 應清楚標示缺段，再讓使用者取用已有文字。</p>
+<h2>發行前的測試</h2>
+<p>用 60 秒與數分鐘的真實口語比較完整輸出和延遲。測試中英混講、快速說話、長靜音和跨切點句子。也要驗證取消、失敗錄音救援及短錄音延遲。</p>
+<p>這次只做評估。現有 App 仍有 30 秒限制。日常聽寫超過 30 秒會整段失敗，恢復長錄音的價值在於完成這類聽寫。</p>
+</main>
+</html>

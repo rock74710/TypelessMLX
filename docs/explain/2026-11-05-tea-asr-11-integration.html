@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TEA-ASR-1.1 接入與實測結果</title>
+<style>
+body{font-family:-apple-system,"Helvetica Neue","PingFang TC",sans-serif;line-height:1.75;max-width:50rem;margin:0 auto;padding:2.5rem 1.5rem;color:#1d1d1f;background:#fff}
+h1{font-size:1.75rem;border-bottom:3px solid #0071e3;padding-bottom:.5rem}
+h2{font-size:1.3rem;margin-top:2.5rem;color:#0071e3}
+h3{font-size:1.05rem;margin-top:1.75rem}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:.92rem}
+th,td{border:1px solid #d2d2d7;padding:.5rem .6rem;text-align:left}
+th{background:#f5f5f7}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.best{background:#e8f5e9;font-weight:600}
+.box{border-left:4px solid #0071e3;background:#f5f8fc;padding:.9rem 1.1rem;margin:1.2rem 0;border-radius:0 6px 6px 0}
+.warn{border-left-color:#ff9500;background:#fff8ee}
+code{background:#f5f5f7;padding:.1rem .35rem;border-radius:4px;font-size:.88em}
+ul{padding-left:1.3rem}
+li{margin:.4rem 0}
+.meta{color:#6e6e73;font-size:.85rem}
+</style>
+</head>
+<body>
+
+<h1>TEA-ASR-1.1 接入與實測結果</h1>
+<p class="meta">日期：2026-11-05｜機器：本機 Apple Silicon｜分支：feat/apple-speech-transcriber</p>
+
+<div class="box">
+<strong>結論（先看這段）</strong>
+<ul>
+<li><strong>兩個 TEA 模型都已接好，可以在設定裡選。</strong> 預設模型設定完全沒有變動（程式內建預設仍是 macos-speech）。</li>
+<li><strong>速度主張成立。</strong> 同一段 7.5 秒音檔，熱機後 Breeze 要 0.90 秒，TEA mini 只要 0.20 秒，TEA 完整版 0.47 秒。這修正了前一份評估報告「速度查不到證據」的結論。</li>
+<li><strong>記憶體：mini 比 Breeze 省一點，完整版多一倍。</strong> 峰值分別是 2.19、2.33、4.71 GiB。</li>
+<li><strong>發現兩個必須處理的問題，都已修好：</strong>輸出確實夾帶看不見的字元；原本的提示詞會讓 TEA 把英文拆開成「m l x」。</li>
+<li><strong>品質只用兩段合成語音驗證過，不足以下品質結論。</strong> 需要你用自己的語料再測。</li>
+</ul>
+</div>
+
+<h2>一、實測數字</h2>
+
+<p>條件：同一台機器連續執行，兩段 macOS 合成語音（7.5 秒與約 5 秒），都走專案真正的辨識路徑 <code>transcribe_server.transcribe()</code>。「熱機」是模型已載入後的單段耗時。</p>
+
+<table>
+<thead><tr><th>模型</th><th>7.5 秒音檔</th><th>約 5 秒音檔</th><th>首次（含載入）</th><th>記憶體峰值</th><th>磁碟</th></tr></thead>
+<tbody>
+<tr><td>Breeze-ASR-25 8-bit（目前的比較基準）</td><td class="n">0.90 秒</td><td class="n">0.81 秒</td><td class="n">2.83 秒</td><td class="n">2.33 GiB</td><td class="n">1.5 GB</td></tr>
+<tr><td>TEA-ASR-1.1-mini</td><td class="n best">0.20 秒</td><td class="n best">0.17 秒</td><td class="n">3.14 秒</td><td class="n best">2.19 GiB</td><td class="n">1.6 GB</td></tr>
+<tr><td>TEA-ASR-1.1（完整版）</td><td class="n">0.47 秒</td><td class="n">0.41 秒</td><td class="n">2.50 秒</td><td class="n">4.71 GiB</td><td class="n">4.1 GB</td></tr>
+</tbody>
+</table>
+
+<p>怎麼讀這張表：</p>
+<ul>
+<li><strong>TEA mini 快約 4.5 倍。</strong> 聽寫工具的體感主要看這個數字，所以差距是感覺得出來的。</li>
+<li><strong>TEA 完整版也比 Breeze 快約 1.9 倍</strong>，但記憶體要 4.71 GiB，大約是 Breeze 的兩倍。</li>
+<li><strong>首次耗時三者差不多</strong>，都在 2.5 到 3.1 秒之間，因為那段時間主要花在把權重讀進記憶體。</li>
+</ul>
+
+<h3>輸出文字</h3>
+<table>
+<thead><tr><th>模型</th><th>第一段</th><th>第二段</th></tr></thead>
+<tbody>
+<tr><td>Breeze</td><td>今天下午三點我們要在台北車站附近開會請幫我把投影片的 agenda 整理好</td><td>我昨天用 mlx 跑語音辨識速度比預期快很多</td></tr>
+<tr><td>TEA mini</td><td>今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好</td><td>我昨天用 mlx 跑語音辨識，速度比預期快很多</td></tr>
+<tr><td>TEA 完整版</td><td>今天下午三點我們要在臺北車站附近開會，請幫我把投影片的 agenda 整理好。</td><td>我昨天用 mlx 跑語音辨識，速度比預期快很多。</td></tr>
+</tbody>
+</table>
+<ul>
+<li>三者文字內容都正確。TEA 會自動加逗號，完整版還會加句號；Breeze 不加標點。</li>
+<li>TEA 寫「臺北」，Breeze 寫「台北」。兩種都對，但如果你偏好其中一種，這是可見差異。</li>
+</ul>
+
+<div class="warn box">
+<strong>這個測試證明什麼、不證明什麼</strong>
+<ul>
+<li>證明：三個模型在本機都跑得起來，而且 TEA 兩個版本的速度都明顯比 Breeze 快。</li>
+<li>不證明：辨識品質誰更好。樣本只有兩段，而且是合成語音，不是真人麥克風錄音，也沒有口音、背景噪音或專業詞彙。</li>
+</ul>
+</div>
+
+<h2>二、過程中發現並修好的兩個問題</h2>
+
+<h3>問題一：輸出夾帶看不見的字元</h3>
+<ul>
+<li>TEA 的字表把部分繁體字加上一個看不見的「私用區」字元。實測第二段輸出就出現了一個。</li>
+<li>模型說明頁暗示解碼器會自動去掉，<strong>實測不會</strong>。若不處理，貼到文件裡就會夾帶垃圾字元。</li>
+<li>已修：辨識結果在回傳前會過濾掉 U+E000 到 U+F8FF 這段範圍的字元。修好後實測為零。</li>
+</ul>
+
+<h3>問題二：原本的提示詞會讓 TEA 把英文拆開</h3>
+<ul>
+<li>專案原本對 Qwen3 系列送出一段中文提示詞，要求「保留語氣詞、不補標點」。</li>
+<li>這段提示詞套在 TEA 上會讓它把英文拆成單字母：「我昨天用 <strong>m l x</strong> 跑語音辨識」。</li>
+<li>拿掉提示詞、改成指定語言為中文之後，輸出恢復成「mlx」。這也是模型說明頁建議的用法。</li>
+<li>已修：每個模型在 <code>backend/model_manifest.json</code> 裡自帶自己的辨識選項。TEA 用指定語言，原本的 Qwen3-ASR 0.6B 行為完全不變。</li>
+</ul>
+
+<h3>另一個阻擋：載入時直接擲錯</h3>
+<ul>
+<li>TEA 的字表設定檔裡有一個 <code>fix_mistral_regex</code> 設定，那是給 Mistral 模型用的。</li>
+<li>目前安裝的 transformers 5.3.0 會把這個設定重複傳兩次給自己的函式，於是在讀任何音訊之前就擲出 TypeError。</li>
+<li>原本的 Qwen3-ASR 0.6B 沒有這個設定，所以不是舊有缺陷。</li>
+<li>已修：載入前加上一層很小的相容處理，把這個對本模型無意義的設定丟掉。</li>
+</ul>
+
+<h2>三、模型來源的決定</h2>
+
+<div class="box">
+<strong>改用原作者的原廠權重，沒有自行量化。</strong>
+<ul>
+<li>mini 版<strong>沒有任何</strong>第三方 MLX 版本。</li>
+<li>完整版唯一的第三方 MLX 版本 <code>Maxkuo/TEA-ASR-1.1-mlx-q8</code> 缺少 <code>preprocessor_config.json</code>，載入時建不出音訊特徵抽取器，所以用不了。</li>
+<li>直接用原作者 JacobLinCool 的權重，來源可信度最高，而且省掉整套量化流程。兩個模型都釘住版本編號並核對每個檔案的雜湊值。</li>
+<li>代價是磁碟與記憶體比量化版大。若之後記憶體不夠，再做量化。</li>
+</ul>
+</div>
+
+<h2>四、改了哪些檔案</h2>
+<ul>
+<li><code>backend/model_manifest.json</code>：新增 <code>tea-asr-11</code> 與 <code>tea-asr-11-mini</code> 兩筆釘住版本與檔案雜湊的來源，各自帶自己的辨識選項。</li>
+<li><code>backend/transcribe_server.py</code>：過濾私用區字元、按模型取用辨識選項、讓 Qwen3 路徑支援任何已登錄的同家族模型、加上字表設定的相容處理。</li>
+<li><code>TypelessMLX/Sources/AppState.swift</code>：模型清單新增兩項。預設值未改。</li>
+<li><code>backend/test_tea_asr_support.py</code>：新增 12 個測試，覆蓋上述每一項行為。</li>
+<li><code>scripts/probe-tea-asr.py</code>：量測用的小工具，方便之後重跑同樣的比較。</li>
+</ul>
+
+<h2>五、驗證紀錄</h2>
+<ul>
+<li>release 編譯通過；八組 Swift 測試通過；25 個 Python 測試通過（新增 12 個）。</li>
+<li>兩個 TEA 模型都走過專案真正的準備流程 <code>transcribe_server.py --prepare-model</code>：檔案雜湊核對通過，而且實際用 MLX 載入成功。</li>
+<li>兩個模型都走過真正的辨識路徑完成轉錄，輸出的私用區字元數為零。</li>
+<li>新增行為都先寫出失敗的測試、確認失敗，再修到通過。</li>
+</ul>
+
+<h2>六、未驗證事項</h2>
+<ul>
+<li><strong>品質沒有正式評測。</strong> 只有兩段合成語音，沒有真人麥克風錄音、沒有口音或噪音樣本、沒有專業詞彙。</li>
+<li>沒有在 App 裡實際按快捷鍵走完一次聽寫流程，只驗證了後端。</li>
+<li>沒有量過長音檔（超過 30 秒）的表現。</li>
+<li>沒有做量化版本，所以沒有量化後的速度與記憶體數字。</li>
+</ul>
+
+<h2>七、建議的下一步</h2>
+<ol>
+<li>在 App 設定裡選 TEA-ASR-1.1-mini，用你平常的講話方式與常用 App 實際聽寫一兩天。</li>
+<li>如果內容正確率讓你滿意，再把它設為預設值。</li>
+<li>如果遇到專業詞彙錯誤，TEA 支援傳入關鍵詞做提示，可以再接上專案現有的詞彙功能。</li>
+</ol>
+
+</body>
+</html>

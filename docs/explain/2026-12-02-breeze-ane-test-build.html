@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TypelessCoreAI ANE 測試版</title>
+<style>
+body { max-width: 44rem; margin: 3rem auto; padding: 0 1.2rem; background: #f5f8fa; color: #18272e; font: 1rem/1.7 system-ui, sans-serif; }
+h1, h2 { line-height: 1.25; }
+code { overflow-wrap: anywhere; }
+blockquote { margin-inline: 0; padding-inline-start: 1rem; border-inline-start: 3px solid #53738d; }
+</style>
+<main>
+<h1>TypelessCoreAI ANE 測試版</h1>
+<blockquote>先做一個測試版本</blockquote>
+<p>測試版會依整份錄音的長度選擇辨識路徑。它與一般版使用不同的 App 識別碼、偏好設定和歷史記錄。</p>
+<ul>
+<li>短於 30 秒時，<code>ane-native</code> 執行 Breeze 的第 16 個編碼器層。Core AI 執行其餘層和解碼。超過 15 秒的短錄音會分段。</li>
+<li>30 秒整用 Core AI 辨識。超過 30 秒時，Core AI 分段後依序合併文字。</li>
+<li>ANE 還在預熱，或 ANE 辨識失敗時，App 會改用 Core AI。</li>
+</ul>
+<h2>測試錄音</h2>
+<ol>
+<li>從選單列結束一般版 TypelessCoreAI。</li>
+<li>從「應用程式」開啟 <strong>TypelessCoreAI ANE Test</strong>。</li>
+<li>依 macOS 提示授權麥克風和輔助使用。</li>
+<li>開啟一個文字欄位。</li>
+<li>按右 Option 開始錄音。</li>
+<li>講約 10 秒，再按右 Option 停止。</li>
+<li>再錄一段超過 30 秒的語音。</li>
+</ol>
+<p>辨識成功後，文字會貼到目前的欄位。ANE 記錄在 <code>~/Library/Logs/TypelessCoreAI/ane-test.log</code>。找到與這次錄音時間相符的 <code>Hybrid transcript completed</code>，即可確認 ANE 參與這次辨識。</p>
+<p>此測試版會從本機專案的 <code>.build/ane-dictation-test/assets</code> 讀取模型和辨識工具。使用測試版時，請保留該目錄。</p>
+</main>
+</html>

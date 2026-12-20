@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breeze Core AI 快速模式與 MLX 實測</title>
+<style>
+body{font:1rem/1.65 system-ui,sans-serif;color:#172333;max-width:48rem;margin:2rem auto;padding:0 1rem}
+h1,h2{line-height:1.2}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:.5rem;text-align:left;border-bottom:1px solid #ccd5df}thead{background:#edf3f9}
+code{overflow-wrap:anywhere}a{color:#174b90}
+</style>
+</head>
+<body><main>
+<h1>Breeze Core AI 快速模式與 MLX 實測</h1>
+<p>App 將錄音交給常駐的 Breeze helper。GPU 快速模式以 15 秒視窗處理短錄音。解碼器重用先前算出的注意力資料。</p>
+<p><strong>六段合成音檔都比舊 MLX 快。辨識耗時減少 11.8% 至 45.7%。</strong> 六段輸出文字均與 MLX 相同。</p>
+<h2>暖機後的辨識時間</h2>
+<table>
+<thead><tr><th scope="col">測試音檔</th><th scope="col">Core AI（秒）</th><th scope="col">MLX（秒）</th><th scope="col">耗時減少</th></tr></thead>
+<tbody>
+<tr><th scope="row">中文速度測試</th><td>0.418</td><td>0.656</td><td>36.2%</td></tr>
+<tr><th scope="row">英文開頭的中英混合句</th><td>0.434</td><td>0.667</td><td>34.9%</td></tr>
+<tr><th scope="row">中英文長句</th><td>0.795</td><td>0.902</td><td>11.8%</td></tr>
+<tr><th scope="row">中文短句</th><td>0.331</td><td>0.609</td><td>45.7%</td></tr>
+<tr><th scope="row">技術名詞與數字</th><td>0.655</td><td>0.830</td><td>21.0%</td></tr>
+<tr><th scope="row">中文開頭的中英混合句</th><td>0.443</td><td>0.696</td><td>36.4%</td></tr>
+</tbody></table>
+<p>兩邊使用同一台 Apple M4 Pro 和同一組音檔。系統版本為 macOS 27.3。每段取暖機後 10 次的中位數。</p>
+<p>Core AI 從 App 的辨識入口計時。時間包含傳送音檔路徑與接收文字。MLX 使用舊版 Breeze 8-bit 權重，在常駐 Python 程序內執行。</p>
+<h2>快速模式與備援</h2>
+<ul>
+<li>App 看到本機的 15 秒快取模型時，會預先載入。一般模型下載提供 30 秒模型。</li>
+<li>錄音超過 15 秒或 helper 尚未就緒時，App 使用 30 秒模型。</li>
+<li>快速辨識超過 5 秒時，App 停止 helper，並以 30 秒模型重試。</li>
+<li>測試時，常駐 helper 的實體記憶體用量約為 3.1 GiB。</li>
+</ul>
+<h2>Claude Code 審查與驗證範圍</h2>
+<p>Claude Code 建議固定輸入形狀、快取注意力資料，以及將模型維持在記憶體內。我也採用其逾時處理和張量形狀檢查建議。</p>
+<p>原有拆分模型的動態 GPU 解碼曾超時。固定形狀的 30 秒模型在多數樣本仍慢於 MLX。15 秒模型則降低編碼器需要處理的範圍。</p>
+<p>控制測試涵蓋超過 15 秒的路由、取消、重新啟動 helper 和逾時備援。錄音與貼上不在計時範圍。真人語音與其他機型仍待測。</p>
+<p>風險為中等。短視窗可能改變部分錄音的轉寫文字。測量不含首次準備模型的等待。測試使用與 App 相同的辨識入口，未使用實際快捷鍵錄音。</p>
+</main></body></html>

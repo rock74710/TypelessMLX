@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TypelessMLX 的 Python 相依性</title>
+<style>
+body { font: 1rem/1.7 system-ui, sans-serif; max-width: 50rem; margin: 2rem auto; padding: 0 1rem; color: #172333; }
+dt { font-weight: 700; margin-top: 1rem; }
+dd { margin-left: 0; }
+</style>
+<main>
+<h1>TypelessMLX 的 Python 相依性</h1>
+<blockquote>godev 目前專案還會有需要python的部份嗎？</blockquote>
+<p>TypelessMLX 提供 macOS 原生辨識、Core AI 和 MLX 三種辨識方式。<strong>目前仍有四個 MLX 模型選項需要 Python。</strong> Core AI 有模型檔就能跳過 Python。預設的 macOS 原生選項仍會觸發 Python 啟動檢查。</p>
+<h2>App 使用時</h2>
+<dl>
+<dt>macOS 原生語音辨識（預設）</dt>
+<dd>辨識由 macOS 執行，不需要 Python。App 啟動時仍會嘗試啟動 Python 後端。若缺少 Python 虛擬環境，App 會開啟安裝視窗。<a href="../../TypelessMLX/Sources/TypelessMLXApp.swift">啟動程式碼</a></dd>
+<dt>Breeze-ASR-25 Core AI</dt>
+<dd>需要 Apple Silicon、macOS 27 以上及本機 <code>Breeze-ASR-25_float16.aimodel</code>。選用此模型啟動 App 時會跳過 Python 設定。辨識由 App 內的 Swift 工具執行。<a href="2026-11-30-typelessmlx-coreai-upgrade.html">Core AI 使用方式</a></dd>
+<dt>Breeze-ASR-25 MLX、Whisper Large v3、Medium、Small</dt>
+<dd>這四個選項依賴 Python 驗證模型及執行辨識。App 透過 <code>WhisperBridge</code> 呼叫 <code>backend/transcribe_server.py</code>。<a href="../../TypelessMLX/Sources/AppState.swift">模型清單</a> · <a href="../../TypelessMLX/Sources/ModelReadiness.swift">模型驗證</a></dd>
+</dl>
+<h2>建置與開發時</h2>
+<ul>
+<li>現有 Core AI 模型匯出流程需要 Python。已有 <code>.aimodel</code> 時，可以直接使用該檔案。<a href="2026-11-30-breeze-core-ai-validation.html">匯出流程</a></li>
+<li>打包腳本會將 Python 後端檔案複製到 App 套件。此步驟不會執行 Python。<a href="../../build-app.sh">打包腳本</a></li>
+<li>完整升級測試、MLX 模型轉換、量化和效能測試仍使用 Python。<a href="../../scripts/test-upgrade.sh">升級測試</a> · <a href="../../backend/convert.py">模型轉換</a> · <a href="../../benchmarks/breeze_quant/README.md">量化與效能測試</a></li>
+</ul>
+<p>以上依目前分支的原始碼和腳本判定。本次未在沒有 Python 的環境重新啟動 App。</p>
+</main>
+</html>

@@ -11,16 +11,16 @@ final class Logger {
     static let shared = Logger()
 
     private let logFileURL: URL
-    private let queue = DispatchQueue(label: "com.typelessmlx.logger", qos: .utility)
+    private let queue = DispatchQueue(label: "com.typelesscoreai.logger", qos: .utility)
     private let dateFormatter: DateFormatter
     private var fileHandle: FileHandle?
 
     private init() {
         let logsDir = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Logs/TypelessMLX")
+            .appendingPathComponent("Library/Logs/TypelessCoreAI")
         try? FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 
-        logFileURL = logsDir.appendingPathComponent("typelessmlx.log")
+        logFileURL = logsDir.appendingPathComponent("typelesscoreai.log")
 
         if !FileManager.default.fileExists(atPath: logFileURL.path) {
             FileManager.default.createFile(atPath: logFileURL.path, contents: nil)
@@ -39,7 +39,7 @@ final class Logger {
         fileHandle = FileHandle(forWritingAtPath: logFileURL.path)
         fileHandle?.seekToEndOfFile()
 
-        log(.info, "Logger", "=== TypelessMLX started ===")
+        log(.info, "Logger", "=== TypelessCoreAI started ===")
     }
 
     func log(_ level: LogLevel, _ component: String, _ message: String) {

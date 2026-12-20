@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-Hant-TW"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cohere 2B KV Cache 實測</title><style>body{max-width:950px;margin:auto;padding:4vw;color:#163049;background:#f6f8fa;font:17px/1.75 system-ui}h1,h2{line-height:1.35}h2{margin-top:2em}strong,a{color:#006753}section{overflow:auto}table{width:100%;border-collapse:collapse;background:white;font-variant-numeric:tabular-nums}td,th{padding:12px;border-bottom:1px solid #d0dce4;text-align:left;min-width:105px}thead{background:#123850;color:white}code{overflow-wrap:anywhere}small{color:#486379}td{min-width:75px}td:first-child{min-width:190px}pre{overflow:auto;background:#163049;color:white;padding:1rem}</style>
+<main><small>TypelessCoreAI　/　2026-12-13　/　macOS 27.3</small><h1>Cohere Transcribe 2B 的 KV Cache 實測</h1>
+<p><strong>五句合成語音的延遲中位數從 14.59 秒降至 12.63 秒，減少 13.4%。</strong> 編碼器本身的暖機延遲中位數仍有 8.54 秒。現階段建議保留 App 的 Breeze 設定。</p>
+<h2>各階段時間（秒）</h2><section><table><thead><tr><th>繁體輸出</th><th>原版</th><th>快取版</th><th>編碼</th><th>提示</th><th>解碼與轉字</th></tr></thead><tr><td>明天下午三點開會。</td><td>14.588</td><td>12.633</td><td>8.648</td><td>0.480</td><td>3.502</td></tr><tr><td>請把檔案傳給我</td><td>14.512</td><td>12.499</td><td>8.559</td><td>0.472</td><td>3.467</td></tr><tr><td>臺北今天的天氣很好</td><td>14.576</td><td>12.464</td><td>8.524</td><td>0.482</td><td>3.454</td></tr><tr><td>這是語音辨識速度測試。</td><td>17.169</td><td>14.179</td><td>8.529</td><td>0.471</td><td>5.168</td></tr><tr><td>請用繁體中文輸入</td><td>15.999</td><td>13.472</td><td>8.536</td><td>0.472</td><td>4.466</td></tr></table></section>
+<p>沿用上一輪五句國語音檔和未快取的測量紀錄。每句測四次，排除第一次。總表取五個單句中位數的中位數。各階段分別取中位數。總時間包含讀檔和音訊特徵處理，不含模型載入。兩輪分開測量，無法隔離系統負載差異。</p>
+<h2>驗證</h2><p>另測一個中文短句及一個中英混合句。七個音檔共 28 次，轉換前後文字都與原版一致。相同音檔的詞元序列也保持一致。這些測例無法代表真人或長錄音。</p>
+<p>以同一份權重和合成的編碼器輸出，比較 PyTorch 快取版及完整解碼。從第 6 到第 32 個位置，27 次選出的詞元都相同。另檢查遮罩、舊位置和未寫入的位置。</p>
+<p>實際匯出的 Core AI 解碼器也通過 27 個位置的首選詞元比對。FP16 與 FP32 的分數有差異，最大絕對差為 0.3755。舊位置保持不變，未寫入位置保持為零。重設後首步輸出一致。</p><h2>本機重跑</h2><p>編碼器沿用原始流程重新匯出。提示模型一次處理六個詞元，並建立音訊與文字快取。後續模型每次只處理一個詞元。每段音檔重新建立快取。兩個解碼模型各有一份權重。</p>
+<p>本機使用 Python 3.12、coreai-torch 0.4.4、torch 2.15.0、transformers 5.27.1、scipy 1.18.1、opencc-python-reimplemented 0.1.7。轉換器標示已驗證至 torch 2.13.0。執行設定偏好 GPU，未核對逐層裝置。沒有加入 ANE 混合路徑。</p>
+<pre>base=.build/cohere28
+model=~/.cache/huggingface/hub/models--mlx-community--cohere-transcribe-2.0-8bit/snapshots/062c60e1cbad7fdb2591235b569fb8ba6b709f8b
+rtk proxy "$base/bin/python" scripts/coreai/check_cohere_kv.py "$model"
+rtk proxy "$base/bin/python" scripts/coreai/cohere_kv.py "$model" "$base/kv" --repeat 4 --wav "$base"/case*.wav</pre>
+<p>若要重新匯出，請指定新的輸出目錄，並以 <code>--export all</code> 取代最後一行的 <code>--repeat</code> 與 <code>--wav</code> 參數及其值。模型保存在建置目錄，清理後須重新生成。</p>
+<p>限單聲道 16 kHz PCM16 WAV、512 個特徵幀及 32 個解碼位置。使用中文逐字模式與 OpenCC s2tw。超過容量會回報錯誤。</p></main></html>

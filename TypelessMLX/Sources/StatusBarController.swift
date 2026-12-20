@@ -2,6 +2,8 @@ import AppKit
 import SwiftUI
 import Combine
 import UserNotifications
+import TypelessCoreAIHotkeySupport
+import TypelessCoreAITextSupport
 
 class StatusBarController {
     private var statusItem: NSStatusItem
@@ -18,7 +20,7 @@ class StatusBarController {
 
     private func setupButton() {
         if let button = statusItem.button {
-            button.image = NSImage(systemSymbolName: "mic.fill", accessibilityDescription: "TypelessMLX")
+            button.image = NSImage(systemSymbolName: "mic.fill", accessibilityDescription: "TypelessCoreAI")
             button.image?.isTemplate = true
         }
     }
@@ -45,8 +47,16 @@ class StatusBarController {
             .compactMap { $0 }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] message in
-                self?.showNotification(title: "TypelessMLX", body: message)
+                self?.showNotification(title: "TypelessCoreAI", body: message)
             }
+            .store(in: &cancellables)
+
+        // Model and routing settings are persisted through AppStorage rather
+        // than @Published properties. Refresh the menu when those values
+        // change so the model label stay current.
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateMenu() }
             .store(in: &cancellables)
     }
 
@@ -54,15 +64,15 @@ class StatusBarController {
         guard let button = statusItem.button else { return }
         switch status {
         case .idle:
-            button.image = NSImage(systemSymbolName: "mic.fill", accessibilityDescription: "TypelessMLX - 待機")
+            button.image = NSImage(systemSymbolName: "mic.fill", accessibilityDescription: "TypelessCoreAI - 待機")
             button.image?.isTemplate = true
             button.contentTintColor = nil
         case .recording:
-            button.image = NSImage(systemSymbolName: "mic.circle.fill", accessibilityDescription: "TypelessMLX - 錄音中")
+            button.image = NSImage(systemSymbolName: "mic.circle.fill", accessibilityDescription: "TypelessCoreAI - 錄音中")
             button.image?.isTemplate = false
             button.contentTintColor = .systemRed
-        case .transcribing:
-            button.image = NSImage(systemSymbolName: "ellipsis.circle.fill", accessibilityDescription: "TypelessMLX - 辨識中")
+        case .transcribing, .refining, .awaitingInput:
+            button.image = NSImage(systemSymbolName: "ellipsis.circle.fill", accessibilityDescription: "TypelessCoreAI - 辨識中")
             button.image?.isTemplate = false
             button.contentTintColor = .systemOrange
         }
@@ -87,17 +97,18 @@ class StatusBarController {
                 item.target = self
                 menu.addItem(item)
             }
-            if !appState.hasPythonBackend {
-                let item = NSMenuItem(title: "  ⚠️ Python 後端：未就緒", action: #selector(showSetup), keyEquivalent: "")
-                item.target = self
-                menu.addItem(item)
-            }
         }
 
         menu.addItem(NSMenuItem.separator())
 
         // Current model
-        let modelItem = NSMenuItem(title: "模型：\(appState.selectedModel.id)", action: nil, keyEquivalent: "")
+        let modelTitle: String
+        if appState.selectedModel.modelType == "macos" {
+            modelTitle = "引擎：macOS 新語音辨識（26+）／相容模式"
+        } else {
+            modelTitle = "模型：\(appState.selectedModel.id)"
+        }
+        let modelItem = NSMenuItem(title: modelTitle, action: nil, keyEquivalent: "")
         modelItem.isEnabled = false
         menu.addItem(modelItem)
 
@@ -108,9 +119,37 @@ class StatusBarController {
 
         // Hotkey hint
         let modeText = appState.hotkeyMode == "hold" ? "按住錄音" : "按一下切換錄音"
-        let hintItem = NSMenuItem(title: "Right ⌥ Option → \(modeText)", action: nil, keyEquivalent: "")
+        let hintItem = NSMenuItem(
+            title: "\(appState.hotkeyDefinition.displayName) → \(modeText)",
+            action: nil,
+            keyEquivalent: ""
+        )
         hintItem.isEnabled = false
         menu.addItem(hintItem)
+
+        if let translation = appState.translationHotkeyDefinition {
+            let translationHint = NSMenuItem(
+                title: "\(translation.displayName) → 翻譯成\(appState.outputLanguage.displayName)",
+                action: nil,
+                keyEquivalent: ""
+            )
+            translationHint.isEnabled = false
+            menu.addItem(translationHint)
+        }
+
+        if let command = appState.commandHotkeyDefinition {
+            let commandHint = NSMenuItem(
+                title: "\(command.displayName) → 語音指令改寫選取文字",
+                action: nil,
+                keyEquivalent: ""
+            )
+            commandHint.isEnabled = false
+            menu.addItem(commandHint)
+        }
+
+        menu.addItem(NSMenuItem.separator())
+        menu.addItem(outputLanguageMenuItem())
+        menu.addItem(translationEngineMenuItem())
 
         // Last transcription
         if let lastEntry = appState.history.first {
@@ -124,11 +163,6 @@ class StatusBarController {
 
         menu.addItem(NSMenuItem.separator())
 
-        // Setup / Settings
-        let setupItem = NSMenuItem(title: "設定與安裝...", action: #selector(showSetup), keyEquivalent: "")
-        setupItem.target = self
-        menu.addItem(setupItem)
-
         let settingsItem = NSMenuItem(title: "偏好設定...", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
@@ -139,19 +173,65 @@ class StatusBarController {
 
         menu.addItem(NSMenuItem.separator())
 
-        let quitItem = NSMenuItem(title: "結束 TypelessMLX", action: #selector(quit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "結束 TypelessCoreAI", action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 
         self.statusItem.menu = menu
     }
 
-    @objc private func openAccessibilitySettings() {
-        TextPaster.openAccessibilitySettings()
+    /// Lets the user switch the translation target without opening settings.
+    private func outputLanguageMenuItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "輸出語言：\(appState.outputLanguage.displayName)", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        for language in OutputLanguage.allCases {
+            let child = NSMenuItem(title: language.displayName, action: #selector(selectOutputLanguage(_:)), keyEquivalent: "")
+            child.target = self
+            child.representedObject = language.rawValue
+            child.state = appState.outputLanguage == language ? .on : .off
+            submenu.addItem(child)
+        }
+        item.submenu = submenu
+        return item
     }
 
-    @objc private func showSetup() {
-        SetupWindowController.shared.show()
+    private func translationEngineMenuItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "翻譯引擎：\(appState.translationEngine.displayName)", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        for engine in TranslationEngineChoice.allCases {
+            let child = NSMenuItem(title: engine.displayName, action: #selector(selectTranslationEngine(_:)), keyEquivalent: "")
+            child.target = self
+            child.representedObject = engine.rawValue
+            child.state = appState.translationEngine == engine ? .on : .off
+            child.toolTip = engine.detail
+            submenu.addItem(child)
+        }
+        item.submenu = submenu
+        return item
+    }
+
+    @objc private func selectOutputLanguage(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String else { return }
+        appState.outputLanguage = OutputLanguage.from(rawValue: raw)
+        logInfo("StatusBar", "Output language set to \(appState.outputLanguage.rawValue)")
+        if let assigned = appState.assignDefaultTranslationHotkeyIfNeeded() {
+            showNotification(
+                title: "已指派翻譯快捷鍵",
+                body: "\(assigned.displayName) → 翻譯成\(appState.outputLanguage.displayName)"
+            )
+        }
+        updateMenu()
+    }
+
+    @objc private func selectTranslationEngine(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String else { return }
+        appState.translationEngine = TranslationEngineChoice.from(rawValue: raw)
+        logInfo("StatusBar", "Translation engine set to \(appState.translationEngine.rawValue)")
+        updateMenu()
+    }
+
+    @objc private func openAccessibilitySettings() {
+        TextPaster.openAccessibilitySettings()
     }
 
     @objc private func copyLastTranscription() {
@@ -207,7 +287,7 @@ class SettingsWindowController: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        win.title = "TypelessMLX 偏好設定"
+        win.title = "TypelessCoreAI 偏好設定"
         win.contentView = hostingView
         win.center()
         win.isReleasedWhenClosed = false

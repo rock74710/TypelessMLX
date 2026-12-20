@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-Hant-TW"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude 對 Breeze 鍵值快取的評估</title>
+<style>body{max-width:46rem;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui,sans-serif;color:#172333}details{margin-top:1.5rem}pre{white-space:pre-wrap;font:inherit}</style>
+<main><h1>Claude 對 Breeze 鍵值快取的評估</h1><blockquote>你問一下claude</blockquote>
+<p>Claude 認為可以做鍵值快取。現有 Breeze 模型須重新匯出。</p>
+<p>Claude 建議先做固定形狀的匯出試驗。用相同音檔比對文字，分開量首次模型準備、暖機後準備和逐步解碼。</p>
+<p>若固定形狀仍慢，再拆成音訊編碼器與單詞元解碼器。先用顯式張量傳遞快取，方便比對輸出。</p>
+<p>形狀特化、精度轉換及 GPU 首次編譯是待驗證假設。原回覆部分介面名稱屬於 Core ML，本專案需用 Core AI 驗證對應能力。</p>
+<details><summary>Claude 原始回覆</summary><pre>## 結論
+可以加 KV cache，但必須重新匯出：現有 logits-only 單體圖無法事後補 cache。不過**先別急著做 cache**——32 秒/12 步、而 MLX 8-bit 約 0.7 秒，這個差距太大，不像只有 O(n²) 重算能解釋，更可能是 CPU pin + 動態形狀導致每次 predict 重新特化或退回 FP32（假設）。先用一個便宜的實驗把「cache 問題」和「compute unit / 形狀問題」分開。
+
+## 診斷假設（未經量測，皆為假設）
+- 無 cache 時每步重算整個 decoder prefix 的 self-attn，但 cross-attn K/V 也在每步從 encoder 輸出重算，這通常是最大浪費。
+- `decoder_input_ids` 用 RangeDim 動態維度時，Core ML 常只剩 CPU 可選，且可能每個新長度觸發一次重新編譯 → 12 步各 2 秒的形狀吻合這個樣態。
+- CPU 上 FP16 多半以 FP32 執行，無 FP16 吞吐紅利。
+- 「legacy Whisper 在預設 compute unit 解碼錯誤」可能是從上游繼承的舊結論，對這個 re-export 未必成立——值得重新驗證，因為它是 CPU pin 的唯一理由。
+- GPU preferred 在 asset preparation 卡四分鐘以上，像是 MIL→MPSGraph 一次性編譯巨型動態圖，而非掛死；編譯快取命中後第二次應該快。
+
+## 架構評估：切圖
+建議三段，而非兩段：
+- **encoder**：固定 `[1,80,3000]`，一次執行。可同時輸出各層 cross-attn 的 K/V（預先投影），避免 decoder 每步重算。
+- **decoder prefill**：吃完整 prompt prefix（4 個 forced token），輸出 logits + self-attn cache。
+- **decoder step**：固定長度 1 的 token，吃 self cache + cross K/V，輸出 logits + 更新後 cache。
+
+權重共用是主要代價：prefill 與 step 若當成兩個模型，FP16 decoder 權重會存兩份。可用 multifunction model（同權重、多 entry point）規避；若工具鏈不支援，退路是只做 step 模型，prefill 用 step 迴圈跑 4 次（prompt 很短，成本可忽略）——這是**最小可行形態，我建議直接走這條**，省掉一半匯出工作。
+
+## 顯式張量 vs runtime state
+- **顯式 in/out 張量**：可攜、可直接比對數值、好除錯；代價是每步 host 端 cache 複製。self cache 尺寸 ≈ layers×2×1×heads×len×dim，len 很短，複製量小；cross K/V 較大（1500 frames），所以務必把它做成**每次解碼只傳一次的持久輸入**，不要列進每步輸出。
+- **stateful model（`State` buffer）**：免複製，但支援度與 compute unit 較敏感，且需要固定上限長度、狀態重置語意要自己管；在 CPU-pinned 路徑上的收益不明確。
+- 建議：第一版用顯式張量把正確性釘死，確認 GPU/ANE 可用後再評估轉 state。
+
+## 匯出 / 形狀 / 數值風險
+- **位置偏移**：有 cache 時 decoder 的 position embedding 必須用 `past_len` 偏移，causal mask 也要改成 `[1, past_len+1]`。這是最常見的無聲錯誤，症狀是前幾個 token 正確、之後退化。
+- **形狀策略**：cache 長度建議用 EnumeratedShapes 或固定上限 + padding/mask，避免 RangeDim 把裝置選擇鎖死。固定上限（如 448）配 mask 最穩。
+- **追蹤風險**：HF Whisper 的 cache 是 tuple/`Cache` 物件，torch.jit.trace 會攤平或丟失；通常需要一層 wrapper 把 cache 攤成扁平 tensor list，並確認 `use_cache=True` 的分支真的被追蹤到（而非被常數摺疊成無 cache 路徑）。
+- **數值**：FP16 下 prefill 路徑與 step 路徑的累加順序不同，logits 會有微小漂移；驗收應看 top-1 一致與文字一致，不要求 bit 相同。Breeze 是 fine-tune 權重，量化/轉換敏感度與原版 large-v2 不一定相同。
+
+## 最小可區分 spike（不改架構，只量測）
+1. 把現有模型的 `decoder_input_ids` 改成**單一固定長度**（例如 16，不足用 pad+mask）重新匯出，其餘完全不動。
+2. 同一段音訊，跑 `cpuOnly` / `cpuAndGPU` / `all` 三種設定，各量：首次 asset preparation 時間、第二次（快取後）preparation 時間、單次 forward 中位數、12 步總時間。
+3. 同時記錄每種設定的解碼文字，與現行 CPU 結果比對。
+
+這一步同時回答三個問題：固定形狀是否消除重編譯、GPU 是否只是首次編譯慢、以及 CPU pin 的正確性理由是否仍然成立。
+
+## 通過標準（建議門檻）
+- 固定形狀後單次 forward 顯著下降（目標 &lt;300 ms），且 12 步 &lt;4 秒 → 問題主因是形狀，cache 是第二階段優化。
+- 若固定形狀後單步仍 ~2 秒 → 主因是 compute unit 或權重載入，加 cache 只能省下一個小倍數，不值得先做。
+- GPU 第二次 preparation &lt;20 秒且文字與 CPU 一致 → 解除 CPU pin，這可能是最大單一收益。
+- 任一設定出現文字不一致 → 記錄為正確性阻擋項，維持 CPU 並只追求 cache。
+
+## 若 Core ML 路線走不通的替代方案
+- **混合**：Core ML 只跑 encoder（固定形狀、對 ANE 友善），decoder 留在 MLX。保留 Core ML 整合的同時取回 MLX 的解碼速度。
+- **維持 MLX 8-bit** 作為正式路徑，Core ML 版降級為實驗分支。
+- **whisper.cpp / ggml Metal 後端**：已內建 KV cache 與 beam search，只需轉換 Breeze 權重。
+- **Speech framework**：若產品可接受系統模型，省掉整個自管推論堆疊，但失去 Breeze 的台灣中文特化。
+
+## 建議順序
+先跑上面的 spike，再決定是否投入 cache 匯出。目前資訊不足以判定 cache 是瓶頸，而 cache 匯出是三者中最貴的工作。
+</pre></details></main>
+

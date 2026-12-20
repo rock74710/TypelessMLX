@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breeze Core AI 提速</title>
+<style>
+body{max-width:48rem;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui,sans-serif;color:#182230}
+table{border-collapse:collapse;width:100%}th,td{padding:.5rem;border-bottom:1px solid #ccd5df;text-align:left}
+th{background:#eef3f8}code{overflow-wrap:anywhere}h1,h2{line-height:1.2}
+</style>
+</head>
+<body>
+<main>
+<h1>Breeze Core AI 提速</h1>
+<p>使用者要求「提速」。Breeze 先將聲音轉成特徵。解碼器再從這些特徵逐步產生文字。</p>
+<p><strong>同一段中文音檔從 79.42 秒降至 6.97 秒。</strong> 三次辨識的文字相同。</p>
+<h2>本機測量</h2>
+<table>
+<thead><tr><th scope="col">模型</th><th scope="col">從啟動到文字</th></tr></thead>
+<tbody>
+<tr><td>單體模型，已有準備快取</td><td>79.42 秒</td></tr>
+<tr><td>拆分模型，首次準備</td><td>11.23 秒</td></tr>
+<tr><td>拆分模型，已有準備快取</td><td>6.97 秒</td></tr>
+</tbody>
+</table>
+<p>三次測量使用同一個 release helper。每次都完成 17 個解碼步驟。時間包含啟動和載入。</p>
+<h2>變更</h2>
+<p>單體模型在每個解碼步驟重新編碼聲音。拆分模型每段聲音只編碼一次。解碼器重用這份結果。</p>
+<p>App 優先使用本機完整的拆分模型。缺少任一資產時，App 使用原單體模型。一般下載仍提供單體模型。</p>
+<h2>驗證範圍</h2>
+<p>本機已匯出兩個模型。App 與 helper 均編譯成功。系統已安裝的 App 尚未更新。</p>
+<p>這組速度來自一段合成中文音檔。其他音檔與機器的耗時會不同。</p>
+<p>風險為中等。完整但損壞的拆分資產會在辨識時報錯。</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breeze Core AI 模型發布</title>
+<style>body{font:1rem/1.7 system-ui,sans-serif;max-width:48rem;margin:2rem auto;padding:0 1rem;color:#172333}</style>
+<main>
+<h1>Breeze Core AI 模型發布</h1>
+<blockquote>如果沒有的話，是不是這邊應該上傳到hugging face？</blockquote>
+<p>建議在 Hugging Face 開一個模型 repo。發布已轉好的 FP16 <code>.aimodel</code> 和 App 所需的 tokenizer。使用者可直接下載這些檔案，省去安裝 Python 和匯出模型的步驟。</p>
+<p>聯發科原模型採 Apache 2.0。發布時應附授權、保留適用的版權與 NOTICE，並在模型卡標明來源、版本與格式轉換。<a href="https://huggingface.co/MediaTek-Research/Breeze-ASR-25/blob/main/LICENSE">原模型授權</a></p>
+<p>GitHub 可繼續發布 App。README 可指向模型下載頁。現行 App 會從固定路徑讀取模型和 tokenizer。若要從 App 內直接下載，還需要加入下載、校驗及安裝流程。</p>
+</main>
+</html>

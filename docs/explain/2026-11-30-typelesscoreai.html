@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TypelessCoreAI</title>
+<style>
+body { font: 1rem/1.7 system-ui, sans-serif; margin: 2rem auto; max-width: 48rem; padding: 0 1rem; color: #172333; }
+blockquote { border-left: 3px solid #8899ad; margin-left: 0; padding-left: 1rem; }
+</style>
+<main>
+<h1>TypelessCoreAI</h1>
+<blockquote>Breeze-ASR-25 MLX、Whisper Large v3、Medium、Small 都刪掉，目前不再相容MLX，名稱也換成TypelessCoreAI</blockquote>
+<p>TypelessCoreAI 從選單列提供語音聽寫。App 現在只提供 macOS 原生語音辨識及 Breeze-ASR-25 Core AI。</p>
+<h2>模型與設定</h2>
+<ul>
+<li>已移除 Breeze-ASR-25 MLX、Whisper Large v3、Medium 及 Small。App 聽寫不需要 Python。</li>
+<li>若舊設定選了移除的模型，App 會在啟動時改用 macOS 原生辨識。</li>
+<li>Breeze-ASR-25 Core AI 可沿用已匯出的模型和 tokenizer。首次匯出仍需要 Python。</li>
+<li>App 沿用原本的 bundle ID 和資料路徑。已下載的 MLX 模型檔留在磁碟。</li>
+</ul>
+<p>從舊版升級時，請先結束 TypelessMLX。若有舊版的登入項目，請先關閉該項目。<a href="../../README.md">建置與使用方式</a></p>
+</main>
+</html>

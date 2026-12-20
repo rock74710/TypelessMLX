@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-Hant-TW"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cohere 2B 能沿用哪些 Breeze 最佳化？</title><style>body{max-width:840px;margin:auto;padding:4vw;font:17px/1.75 system-ui;color:#163049}h1,h2{line-height:1.35}th,td{padding:12px;text-align:left;vertical-align:top;border-bottom:1px solid #ccd9df}th{background:#edf7f5}table{border-collapse:collapse}code{overflow-wrap:anywhere}a,strong{color:#006753}</style>
+<main><small>TypelessCoreAI · 2026-12-13 · 程式碼分析</small><h1>Cohere Transcribe 2B 能沿用 Breeze 的 Core AI 最佳化嗎？</h1>
+<p><strong>可以沿用快取策略和工作程序。需要重寫 Cohere 的解碼器匯出程式。</strong>最值得先試的是讓解碼器只處理新詞元。</p>
+<h2>上一輪的差異</h2><p>同五句合成音檔，Cohere Core AI 原型的暖機延遲中位數是 14,588 ms。Breeze 為 406 ms。Cohere MLX 為 76 ms。三者使用不同執行流程。</p>
+<p>上一輪的 <code>.build/cohere28/masked.py:20</code> 關閉快取。<code>gpu.py:32–35</code> 每段音訊只跑一次編碼器，但每產生一個詞元都輸入 32 個位置。原型已在計時前載入模型。單靠預熱無法消除重算。</p>
+<table><tr><th>項目</th><th>移植方式</th></tr>
+<tr><td>音訊快取</td><td>每段音訊只計算一次各層交叉注意力的鍵和值。保留音訊有效長度遮罩。每段開始時重建快取。</td></tr>
+<tr><td>文字快取</td><td>先處理六個提示詞元。之後每次只送一個新詞元。沿用 Breeze 的兩組緩衝區交替讀寫方式。每段重設位置。</td></tr>
+<tr><td>模型差異</td><td>Breeze 加入位置向量。Cohere 自注意力使用 RoPE，查詢有 8 頭，鍵和值各有 4 頭。交叉注意力各有 8 頭，不使用 RoPE。兩者都要保留 Cohere 的查詢與鍵正規化。</td></tr>
+<tr><td>App 執行流程</td><td>可沿用常駐程序、預熱和短音檔分流。需更換模型路徑、特徵處理、提示、分詞器及停止條件。保留 OpenCC s2tw。原型只有 512 幀，不能直接套用 Breeze 的 15 秒門檻。</td></tr></table>
+<h2>先驗證哪一項？</h2><ol><li>分別計時音訊特徵、編碼器、提示處理、每步解碼及資料傳輸。確認各部分耗時。</li><li>固定音檔和執行環境。比較無快取、只快取音訊、再加文字快取三種版本。</li><li>先比對轉繁體前的詞元與句尾。再測短句、中英混合及連續兩段錄音，排除快取污染。</li></ol>
+<p>上一輪沒有分段耗時。若主要時間花在編碼器，解碼快取的收益就有限。本輪未重建模型，也沒有新的加速數據。</p>
+<h2>核對依據</h2><p>專案 <code>scripts/coreai/breeze.patch:75–120、502–529</code> 與 <code>TypelessMLX/Sources/CoreAITranscriber.swift:52–55、99–112</code>。另見 <a href="https://github.com/huggingface/transformers/blob/main/src/transformers/models/cohere_asr_v2/modeling_cohere_asr_v2.py">Transformers 的 Cohere 注意力與快取實作</a>及 <a href="https://huggingface.co/CohereLabs/cohere-transcribe-2.0/blob/main/config.json">官方模型設定</a>。</p></main></html>

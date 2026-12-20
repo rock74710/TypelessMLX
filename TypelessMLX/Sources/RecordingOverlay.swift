@@ -27,6 +27,7 @@ class RecordingOverlay {
     // MARK: - Audio
 
     private var _currentLevel: Float = 0
+    private let levelLock = NSLock()
     private var levelTimer: Timer?
 
     // MARK: - Colour themes
@@ -52,19 +53,60 @@ class RecordingOverlay {
     // MARK: - Public API
 
     func show(text: String, isRecording: Bool) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.show(text: text, isRecording: isRecording)
+            }
+            return
+        }
+
         if window == nil { createWindow() }
+        let mouseLocation = NSEvent.mouseLocation
+        if let screen = screenForCurrentMouseLocation() {
+            positionWindow(on: screen)
+            logInfo(
+                "RecordingOverlay",
+                "Showing overlay: mode=\(isRecording ? "recording" : "transcribing") "
+                    + "mouse=\(NSStringFromPoint(mouseLocation)) "
+                    + "screen=\(screen.localizedName) frame=\(NSStringFromRect(screen.frame)) "
+                    + "visibleFrame=\(NSStringFromRect(screen.visibleFrame)) "
+                    + "windowFrame=\(NSStringFromRect(window?.frame ?? .zero))"
+            )
+        } else {
+            logWarn(
+                "RecordingOverlay",
+                "Unable to position overlay: no screen found for mouse=\(NSStringFromPoint(mouseLocation))"
+            )
+        }
         updateBars(isRecording: isRecording)
         window?.orderFrontRegardless()
     }
 
     func hide() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.hide()
+            }
+            return
+        }
+
         stopAnimation()
+        levelLock.lock()
         _currentLevel = 0
+        levelLock.unlock()
         window?.orderOut(nil)
+        logDebug("RecordingOverlay", "Overlay hidden")
     }
 
     /// Pass an empty string to collapse the text section; non-empty expands the pill.
     func updateLiveText(_ text: String) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.updateLiveText(text)
+            }
+            return
+        }
+
         guard let label = textLabel, let win = window, let pill = pillView else { return }
         if text.isEmpty {
             guard hasText else { return }
@@ -80,7 +122,12 @@ class RecordingOverlay {
     }
 
     func updateAudioLevel(_ level: Float) {
+        // AudioRecorder invokes this callback on its audio tap thread. Keep the
+        // scalar synchronized; the timer applies it to AppKit/Core Animation on
+        // the main run loop.
+        levelLock.lock()
         _currentLevel = _currentLevel * 0.65 + level * 0.35
+        levelLock.unlock()
     }
 
     // MARK: - Pill resize animation
@@ -142,14 +189,21 @@ class RecordingOverlay {
     private func startWaveAnimation() {
         stopAnimation()
         applyColors(recordingColors, shadow: recordingShadow)
+        levelLock.lock()
         _currentLevel = 0
-        levelTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+        levelLock.unlock()
+
+        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             self?.applyLevelToBars()
         }
+        RunLoop.main.add(timer, forMode: .common)
+        levelTimer = timer
     }
 
     private func applyLevelToBars() {
+        levelLock.lock()
         let level     = _currentLevel
+        levelLock.unlock()
         let now       = CACurrentMediaTime()
         let halfCount = Double(barCount - 1) / 2.0
 
@@ -232,6 +286,39 @@ class RecordingOverlay {
 
     // MARK: - Window creation
 
+    /// Returns the screen containing the mouse pointer. `NSScreen.main` is not
+    /// reliable for a menu-bar-only app because it can refer to the screen that
+    /// owns the menu bar rather than the screen where the user is working.
+    private func screenForCurrentMouseLocation() -> NSScreen? {
+        let mouseLocation = NSEvent.mouseLocation
+        return NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) })
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
+    }
+
+    /// Position the window using the current pill height. The expanded state
+    /// subtracts the text section from the origin so expansion keeps the same
+    /// top edge as the collapsed pill.
+    private func positionWindow(on screen: NSScreen) {
+        guard let win = window else { return }
+
+        let expandedOffset = hasText ? textSectionH : 0
+        let height = barsSectionH + expandedOffset
+        let visibleFrame = screen.visibleFrame
+        let targetFrame = NSRect(
+            x: visibleFrame.midX - overlayWidth / 2,
+            y: visibleFrame.minY + 80 - expandedOffset,
+            width: overlayWidth,
+            height: height
+        )
+
+        win.setFrame(targetFrame, display: true)
+        pillView?.setFrameSize(NSSize(width: overlayWidth, height: height))
+
+        let barContainerY = expandedOffset + (barsSectionH - maxBarHeight) / 2
+        barContainerLayer?.frame.origin.y = barContainerY
+    }
+
     private func createWindow() {
         let initH = barsSectionH
         let size  = CGSize(width: overlayWidth, height: initH)
@@ -303,13 +390,6 @@ class RecordingOverlay {
         self.textLabel = label
 
         w.contentView = pill
-
-        // ── Position: bottom-centre ───────────────────────────────────────────
-        if let screen = NSScreen.main {
-            let sf = screen.visibleFrame
-            w.setFrameOrigin(NSPoint(x: sf.midX - overlayWidth / 2,
-                                     y: sf.minY + 80))
-        }
 
         self.window = w
         logInfo("RecordingOverlay", "Overlay ready (\(barCount) bars, 95% white)")

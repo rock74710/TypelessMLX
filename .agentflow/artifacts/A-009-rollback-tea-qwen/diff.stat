@@ -1,0 +1,19 @@
+ .agentflow/ag.json                          |  64 +++++
+ .agentflow/devlog.md                        | 358 +++++++++++++++++++++++++++-
+ .gitignore                                  |   2 +
+ README.md                                   |  10 +-
+ TypelessMLX/Sources/AppState.swift          |  45 ++--
+ TypelessMLX/Sources/ModelReadiness.swift    |  43 ++--
+ TypelessMLX/Sources/RecordingOverlay.swift  |  96 +++++++-
+ TypelessMLX/Sources/SettingsView.swift      |   6 +-
+ TypelessMLX/Tests/ModelReadiness/main.swift |  25 --
+ ag.json                                     |  72 ------
+ backend/model_manifest.json                 |  72 ------
+ backend/model_validation.py                 |   7 -
+ backend/test_model_validation.py            |   1 -
+ backend/test_tea_asr_support.py             | 197 ---------------
+ backend/test_tea_q5_support.py              | 266 ---------------------
+ backend/transcribe_server.py                | 270 +--------------------
+ scripts/benchmark-tea-q5.py                 | 101 --------
+ scripts/probe-tea-asr.py                    |  39 ---
+ 18 files changed, 551 insertions(+), 1123 deletions(-)

@@ -1,6 +1,6 @@
 import AVFoundation
 import Foundation
-import TypelessMLXAudioTapSupport
+import TypelessCoreAIAudioTapSupport
 
 func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
     if !condition() {
@@ -11,7 +11,7 @@ func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
 func makeBuffer(sampleRate: Double, channels: AVAudioChannelCount) throws -> AVAudioPCMBuffer {
     guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: channels),
           let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 16) else {
-        throw NSError(domain: "TypelessMLXAudioTapFormatTests", code: 1)
+        throw NSError(domain: "TypelessCoreAIAudioTapFormatTests", code: 1)
     }
     buffer.frameLength = 16
     return buffer
@@ -54,4 +54,4 @@ func testSubsequentWriteReusesExistingFile() throws {
 
 try testWriteOpensFileWithFirstBufferFormat()
 try testSubsequentWriteReusesExistingFile()
-print("TypelessMLXAudioTapFormatTests passed")
+print("TypelessCoreAIAudioTapFormatTests passed")

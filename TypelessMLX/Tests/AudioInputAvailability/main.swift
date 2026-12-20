@@ -1,5 +1,5 @@
 import Foundation
-import TypelessMLXAudioInputSupport
+import TypelessCoreAIAudioInputSupport
 
 func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
     if !condition() {
@@ -43,4 +43,4 @@ testNoDevicesAreUnavailable()
 testOutputOnlyDevicesAreUnavailable()
 testAnyInputChannelIsAvailable()
 testInputChannelsRequireActualChannelsNotJustBuffers()
-print("TypelessMLXAudioInputAvailabilityTests passed")
+print("TypelessCoreAIAudioInputAvailabilityTests passed")

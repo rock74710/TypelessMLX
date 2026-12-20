@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breeze-ASR-25 Core AI 原型驗證</title>
+<style>
+:root { color-scheme: light dark; font: 17px/1.65 system-ui, sans-serif; }
+body { max-width: 48rem; margin: 3rem auto; padding: 0 1rem; }
+h1, h2 { line-height: 1.25; }
+blockquote { margin-inline: 0; padding-inline-start: 1rem; border-inline-start: .2rem solid; }
+pre { overflow: auto; padding: 1rem; border: 1px solid GrayText; font-size: .85rem; }
+code { overflow-wrap: anywhere; }
+pre code { overflow-wrap: normal; }
+</style>
+</head>
+<body>
+<main>
+<h1>Breeze-ASR-25 Core AI 原型驗證</h1>
+<blockquote>godev 做到完成</blockquote>
+<p>Python 將 Breeze 權重匯出成 Core AI 模型。Swift 讀取中文音檔，再用模型轉錄文字。</p>
+<p><strong>獨立命令列原型已完成端到端驗證。</strong> Core AI 與 MLX Breeze 8-bit 都輸出「今天台北的天氣很好我們一起去公園散步」。原型使用 CPU。TypelessMLX App 繼續使用原有後端。</p>
+<h2>測試結果</h2>
+<ul>
+<li>測試使用 macOS 27.3、Apple Silicon 與約 4.5 秒的系統合成語音。</li>
+<li>完整 Breeze 權重通過 SHA-256 驗證。Python 成功匯出約 2.9 GiB 的 FP16 模型。</li>
+<li>SwiftPM 成功建置並執行 <code>speech-recognizer</code>。Core AI 首次準備模型花 29.9 秒，解碼 17 步花約 50.4 秒。</li>
+<li>用保存後的模型重跑，耗時 49.3 秒，轉錄結果相同。系統記錄了 Apple Neural Engine 載入錯誤，命令仍以狀態碼 0 結束。</li>
+<li>Swift 和 Hugging Face 的音訊特徵形狀均為 80 × 3,000。最大絕對差為 0.0000341。</li>
+<li>MLX Breeze 8-bit 在相同音檔上花 4.57 秒，含模型載入。兩次計時涵蓋的階段不同，且各使用單一音檔。</li>
+<li>TypelessMLX 的 <code>scripts/test-upgrade.sh</code> 通過。</li>
+</ul>
+<h2>重現原型</h2>
+<p>使用 Apple Silicon、macOS 27、Xcode 27 和 <code>uv</code>。從 TypelessMLX 專案根目錄開始。</p>
+<pre><code>patch="$PWD/scripts/coreai/breeze.patch"
+prototype="$(mktemp -d)"
+git clone --depth 1 --branch 1.0.0 \
+  https://github.com/apple/coreai-models.git "$prototype"
+git -C "$prototype" apply "$patch"
+cd "$prototype"
+uv run --python 3.12 --with torch==2.9.0 \
+  models/whisper/export.py --dtype float16
+say -v Meijia -o mandarin.aiff '今天台北的天氣很好，我們一起去公園散步。'
+swift run -c release speech-recognizer \
+  --model exports/Breeze-ASR-25_float16.aimodel \
+  --audio-path mandarin.aiff</code></pre>
+<p>Swift 從 Hugging Face 預設快取讀取 Breeze tokenizer。匯出時請使用預設快取位置。</p>
+<p>本機已保存模型於 <code>~/.local/share/typelessmlx/coreai-prototype/Breeze-ASR-25_float16.aimodel</code>。可將它傳給 <code>--model</code>，直接重跑辨識。</p>
+<p>原型固定轉錄中文。每段音檔最長 30 秒，最多解碼 50 個新 token。本次只測試一段合成語音。</p>
+</main>
+</body>
+</html>
