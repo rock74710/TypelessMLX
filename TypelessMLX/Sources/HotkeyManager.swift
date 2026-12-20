@@ -238,6 +238,7 @@ class HotkeyManager {
                     let action = self.holdHotkeyState.release()
                     if action == .discardShortPress {
                         logInfo("HotkeyManager", "Press shorter than the minimum; nothing started")
+                        appState.recordShortPress()
                     } else if action == .cancelPreparation {
                         self.cancelCurrentTask()
                     } else if action == .stopRecording || (action == .ignore && currentlyRecording) {
@@ -637,7 +638,8 @@ class HotkeyManager {
             onNeedsTargetConfirmation: { false }
         ) { [weak self] outcome in
             guard let self, self.lifecycle.isCurrent(id) else { return }
-            self.completePaste(id: id, appState: appState, outcome: outcome)
+            self.completePaste(id: id, appState: appState, outcome: outcome,
+                                 characters: rewritten.count)
         }
     }
 
@@ -837,7 +839,8 @@ class HotkeyManager {
                 appState.updateHistory(id) { $0.delivery = .retained; $0.phase = .awaitingInput }
                 return
             }
-            self.completePaste(id: id, appState: appState, outcome: outcome)
+            self.completePaste(id: id, appState: appState, outcome: outcome,
+                                 characters: final.count)
         }
     }
 
@@ -893,12 +896,21 @@ class HotkeyManager {
             onWaitingForTarget: { false },
             onNeedsTargetConfirmation: { false }) { [weak self] outcome in
             guard let self, self.lifecycle.isCurrent(id) else { return }
-            self.completePaste(id: id, appState: appState, outcome: outcome)
+            self.completePaste(id: id, appState: appState, outcome: outcome,
+                                 characters: pending.text.count)
         }
     }
 
-    private func completePaste(id: UUID, appState: AppState, outcome: DeliveryResult) {
+    /// `characters` is the text that was handed to the paster, so the count
+    /// does not depend on the history still holding the entry.
+    private func completePaste(id: UUID, appState: AppState, outcome: DeliveryResult,
+                               characters: Int = 0) {
         guard lifecycle.isCurrent(id) else { return }
+        // Count only text that was actually sent to the user's window, and
+        // only for dictation: a command rewrites text that already existed.
+        if outcome == .sent, taskRole != .command, retrySourceID == nil {
+            appState.recordUsage(characters: characters)
+        }
         appState.updateHistory(id) {
             $0.delivery = outcome
             $0.phase = outcome == .sent ? .completed : (outcome == .cancelled ? .cancelled : .awaitingInput)

@@ -569,6 +569,8 @@ struct HistorySettingsTab: View {
                 }
             }
 
+            UsageStatisticsView().environmentObject(appState)
+
             Section("最近辨識") {
                 if appState.history.isEmpty {
                     Text("尚無辨識記錄").foregroundColor(.secondary)
@@ -583,6 +585,77 @@ struct HistorySettingsTab: View {
     }
 }
 
+
+/// Daily dictation counts as a heat map (A-065).
+///
+/// Only counts are shown, because only counts are stored.  The grid is 12
+/// weeks wide, newest column on the right.
+private struct UsageStatisticsView: View {
+    @EnvironmentObject var appState: AppState
+    @State private var refreshToken = 0
+
+    private let weeks = 12
+
+    private var days: [UsageDay] {
+        _ = refreshToken
+        return appState.usageStore.recentDays(weeks * 7)
+    }
+
+    var body: some View {
+        Section(header: Text("使用統計"),
+                footer: Text("只記錄每日的聽寫次數、字數，以及被最短按壓門檻擋下的次數。辨識出來的文字不會寫入這份統計，資料保留 365 天，不離開這台 Mac。")) {
+            Toggle("記錄本機使用次數", isOn: $appState.collectUsageStatistics)
+
+            let month = appState.usageStore.monthTotal()
+            Text("本月：聽寫 \(month.dictations) 次、\(month.characters) 字，門檻擋下 \(month.shortPresses) 次誤觸")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            heatmap
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let busiest = appState.usageStore.statistics.busiestDay, busiest.dictations > 0 {
+                Text("最常用的一天：\(busiest.day)，\(busiest.dictations) 次")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            Button("清除使用統計", role: .destructive) {
+                let cleared = appState.usageStore.clear()
+                refreshToken += 1
+                if !cleared { appState.showError("使用統計檔無法刪除，數字下次啟動會回來。") }
+            }
+        }
+    }
+
+    private var heatmap: some View {
+        let grid = days
+        let busiest = max(grid.map(\.dictations).max() ?? 0, 1)
+        return HStack(alignment: .top, spacing: 3) {
+            ForEach(0..<weeks, id: \.self) { week in
+                VStack(spacing: 3) {
+                    ForEach(0..<7, id: \.self) { weekday in
+                        let index = week * 7 + weekday
+                        cell(index < grid.count ? grid[index] : nil, busiest: busiest)
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func cell(_ day: UsageDay?, busiest: Int) -> some View {
+        let count = day?.dictations ?? 0
+        let share = Double(count) / Double(busiest)
+        return RoundedRectangle(cornerRadius: 2)
+            .fill(count == 0 ? Color.secondary.opacity(0.15)
+                             : Color.accentColor.opacity(0.25 + 0.75 * share))
+            .frame(width: 11, height: 11)
+            .help(day.map { "\($0.day)：\($0.dictations) 次、\($0.characters) 字" } ?? "")
+    }
+}
 
 private struct HistoryEntryView: View {
     @EnvironmentObject var appState: AppState

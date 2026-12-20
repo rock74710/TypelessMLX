@@ -413,4 +413,65 @@ func testCommandRecordKeepsTheOriginalSelection() throws {
 }
 try testCommandRecordKeepsTheOriginalSelection()
 
+
+func testUsageStatisticsCountOnly() throws {
+    var stats = UsageStatistics()
+    stats.recordDictation(day: "2026-12-20", characters: 10)
+    stats.recordDictation(day: "2026-12-20", characters: 5)
+    stats.recordDictation(day: "2026-12-20", characters: 0)
+    check(stats.days.count == 1, "one day must stay one entry")
+    check(stats.days[0].dictations == 3, "three dictations are counted")
+    check(stats.days[0].characters == 15, "characters add up")
+    stats.recordShortPress(day: "2026-12-20")
+    check(stats.days[0].shortPresses == 1, "short presses are counted separately")
+    check(stats.days[0].dictations == 3, "a short press is not a dictation")
+
+    // Out-of-order days still produce an ordered list.
+    stats.recordDictation(day: "2026-12-18", characters: 2)
+    check(stats.days.map(\.day) == ["2026-12-18", "2026-12-20"], "days stay in order")
+
+    let trimmed = stats.trimmed(keepingDaysFrom: "2026-12-20")
+    check(trimmed.days.map(\.day) == ["2026-12-20"], "trimming keeps the boundary day")
+
+    let totals = stats.total(from: "2026-12-19", to: "2026-12-21")
+    check(totals.dictations == 3 && totals.characters == 15,
+          "totals cover only the requested range")
+
+    let grid = stats.grid(calendarDays: ["2026-12-18", "2026-12-19", "2026-12-20"])
+    check(grid.count == 3, "the grid has one cell per requested day")
+    check(grid[1].dictations == 0, "a day with no record reads as zero")
+    check(grid[2].characters == 15, "a recorded day keeps its counts")
+    check(stats.busiestDay?.day == "2026-12-20", "the busiest day is the one with most dictations")
+
+    // The stored shape must carry counts only.
+    let data = try JSONEncoder().encode(stats)
+    let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+    let encodedDays = (object?["days"] as? [[String: Any]]) ?? []
+    check(encodedDays.count == 2, "both days are encoded")
+    check(Set(encodedDays[0].keys) == ["day", "dictations", "characters", "shortPresses"],
+          "only counts and the date are stored")
+
+    let decoded = try JSONDecoder().decode(UsageStatistics.self, from: data)
+    check(decoded == stats, "statistics round-trip through JSON")
+}
+try testUsageStatisticsCountOnly()
+
+
+func testUsageStatisticsMergesDuplicateDays() throws {
+    let stored = """
+    {"days":[{"day":"2026-12-20","dictations":2,"characters":10,"shortPresses":1},
+             {"day":"2026-12-20","dictations":3,"characters":5,"shortPresses":0}]}
+    """
+    let decoded = try JSONDecoder().decode(UsageStatistics.self, from: Data(stored.utf8))
+    check(decoded.days.count == 1, "a repeated date is merged into one entry")
+    check(decoded.days[0].dictations == 5, "the merged entry sums the dictations")
+    check(decoded.days[0].characters == 15, "the merged entry sums the characters")
+    check(decoded.days[0].shortPresses == 1, "the merged entry sums the short presses")
+    let totals = decoded.total(from: "2026-12-20", to: "2026-12-20")
+    check(totals.dictations == 5, "the total matches the merged entry")
+    check(decoded.grid(calendarDays: ["2026-12-20"])[0].dictations == 5,
+          "the grid shows the same count as the total")
+}
+try testUsageStatisticsMergesDuplicateDays()
+
 print("TypelessCoreAIWorkflowTests passed")

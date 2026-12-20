@@ -79,6 +79,9 @@ class AppState: ObservableObject {
     /// Insert a space where Chinese meets Latin letters or digits (A-064).
     /// Off by default, so an upgrade changes no delivered text.
     @AppStorage("insertCJKLatinSpace") var insertCJKLatinSpace: Bool = false
+    /// Local usage counts (A-065).  Counts and dates only; no dictated text is
+    /// stored, and nothing leaves this Mac.
+    @AppStorage("collectUsageStatistics") var collectUsageStatistics: Bool = true
     @AppStorage("maxHistoryCount") var maxHistoryCount: Int = 50
     @AppStorage("inputDeviceUID") var inputDeviceUID: String = ""  // empty = system default
     @AppStorage("breezePausePreview") var breezePausePreview = false
@@ -327,6 +330,24 @@ class AppState: ObservableObject {
         clearRecoveryAudio()
         history.removeAll()
         saveHistory()
+    }
+
+    /// Local usage counts (A-065).  Counts only, stored beside the history.
+    lazy var usageStore = UsageStore(
+        directory: FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".local/share/typelessmlx", isDirectory: true)
+    )
+
+    /// Records one delivered dictation, when counting is switched on.
+    func recordUsage(characters: Int) {
+        guard collectUsageStatistics else { return }
+        usageStore.recordDictation(characters: characters)
+    }
+
+    /// Records one press discarded by the minimum press threshold.
+    func recordShortPress() {
+        guard collectUsageStatistics else { return }
+        usageStore.recordShortPress()
     }
 
     lazy var recoveryStore: RecoveryStore? = {
