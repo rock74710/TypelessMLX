@@ -8,11 +8,11 @@
 
 分支: feat/apple-speech-transcriber
 
-目前工作: A-065 本機使用統計完成（熱力圖、本月合計、誤觸次數），尚未發布。見 [tracker.md](artifacts/A-065/tracker.md)。A-064 的三項改動見 [tracker.md](artifacts/A-064/tracker.md)。
+目前工作: A-066 已建置並安裝到 /Applications（1.5.0 build 11，含 A-064、A-065 的改動），等待擁有者實機驗證。見 [A-064 tracker](artifacts/A-064/tracker.md)、[A-065 tracker](artifacts/A-065/tracker.md)。
 
-已驗證: `./scripts/test-upgrade.sh` 七個測試執行檔全部通過（含 A-064 與 A-065 的新測試）；v1.5.0 發布資產先前已下載核對，遠端 main tip 為 `101da7b`，Latest release 為 v1.5.0。
+已驗證: `./scripts/test-upgrade.sh` 七個測試執行檔全部通過；`./build-app.sh --install` 完成，安裝的 App 為 Developer ID 簽章、程式碼雜湊數 167（已發布 1.5.0 為 158），程序執行中。遠端 main tip 仍為 `101da7b`，Latest release 為 v1.5.0。
 
-下一步: 擁有者實機執行 A-065 design.md 的 V-1 至 V-3、A-064 design.md 的 V-1 至 V-3，以及 A-053 design.md 的 V-5 與 V-6。Q-064-1（Sparkle＋CI）與 Q-064-2（引擎抽套件）依擁有者指示擱置。A-026 的本機 origin 落後與 LINE 驗證仍待處理。
+下一步: 擁有者實機驗證按壓門檻、雙擊模式、中英文空格與使用統計（A-064 與 A-065 design.md 的 V-1 至 V-3），以及 A-053 的 V-5 與 V-6。簽章變更可能需要重新授權輔助使用與輸入監控。Q-064-1 與 Q-064-2 擱置。A-026 的本機 origin 落後與 LINE 驗證仍待處理。
 
 封存紀錄: .agentflow/devlog.archive.md（A-001 至 A-051）。
 
@@ -541,4 +541,41 @@ Q-051-1 已實作：在選單列或偏好設定選擇日文／英文而尚未設
 ---
 
 # → 詢問 / A-066 (schsu)
+
++ 你要編譯完，我才能測吧
+
+## [RUN-001] 建置並安裝 — 2026-12-20 14:40:10 +0800 (A-066)
+
+- `./build-app.sh --install` 完成：`/Applications/TypelessCoreAI.app` 已更新並啟動，版本 1.5.0（build 11），Developer ID 簽章，主執行檔程式碼雜湊數 167（已發布的 1.5.0 為 158，差額就是 A-064 與 A-065 的新程式）。
+
+# → 回覆 / A-066
+
+* _2026-12-20 14:41:23 +0800_
+
+1. 「你要編譯完，我才能測吧」
+
+   對，是我漏了。已經建置並安裝完成，App 也已啟動。
+
+   `/Applications/TypelessCoreAI.app` 現在含 A-064 的三項改動與 A-065 的使用統計。版本號仍是 1.5.0（build 11）——這些功能尚未發布，所以沒有升版本號。
+
+   **簽章變了**，macOS 可能要求重新授權輔助使用與輸入監控。如果按快捷鍵沒反應，到系統設定 → 隱私權與安全性，把 TypelessCoreAI 的「輔助使用」與「輸入監控」關掉再開啟。
+
+   可以測的四件事：
+
+   - **V-1（按壓門檻）**：偏好設定 → 一般，模式改成「按住模式」。輕碰 Right Option——指示器不該亮，麥克風不該開。按住超過 0.2 秒再講話，正常錄音。門檻可以用下方的滑桿調。
+   - **V-2（雙擊模式）**：模式改成「雙擊模式」。快速按兩下 Right Option 開始錄音，再按兩下停止。
+   - **V-3（中英文空格）**：偏好設定 → 模型，開啟「中文與英數字之間自動加空格」，然後說一句中英混雜的話，看貼出來的文字。
+   - **使用統計**：偏好設定 → 歷史，最上面是熱力圖。聽寫幾次之後數字會動；在按住模式輕碰快捷鍵幾次，「門檻擋下 N 次誤觸」也會動。
+
+   已驗證：建置與安裝成功，簽章為 Developer ID（Team K4GSKH5YM9），程式碼雜湊數 167 高於已發布 1.5.0 的 158，確認新程式確實進了這份成品；App 程序執行中。
+
+   未驗證：上面那四項的實際操作，那要你按下去才知道。
+
+## Questions (batched — each with a suggested default)
+
+- None.
+
+---
+
+# → 詢問 / A-067 (schsu)
 
