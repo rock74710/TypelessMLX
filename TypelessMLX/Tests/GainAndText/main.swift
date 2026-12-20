@@ -551,3 +551,46 @@ extension Result where Success == String, Failure == CommandRewriteFailure {
     }
 }
 testCommandRewriteValidatorProtectsTheSelection()
+
+/// Spacing only adds spaces, and adding them twice changes nothing.
+func testCJKLatinSpacing() {
+    expect(insertingCJKLatinSpaces("我用Swift寫了3個檔案放在GitHub上")
+           == "我用 Swift 寫了 3 個檔案放在 GitHub 上",
+           "a space is inserted at every CJK/Latin boundary")
+    expect(insertingCJKLatinSpaces("我用 Swift 寫了 3 個檔案")
+           == "我用 Swift 寫了 3 個檔案",
+           "text that already has the spaces is unchanged")
+    let once = insertingCJKLatinSpaces("用Swift與Python")
+    expect(insertingCJKLatinSpaces(once) == once, "the function is idempotent")
+    expect(insertingCJKLatinSpaces("") == "", "empty text is unchanged")
+    expect(insertingCJKLatinSpaces("全部都是中文") == "全部都是中文", "pure Chinese is unchanged")
+    expect(insertingCJKLatinSpaces("all latin text 123") == "all latin text 123",
+           "pure Latin text is unchanged")
+    expect(insertingCJKLatinSpaces("他說：Swift很好") == "他說：Swift 很好",
+           "a full-width colon already separates, so no space is added before Swift")
+    expect(insertingCJKLatinSpaces("檔案(main.swift)在這") == "檔案(main.swift)在這",
+           "brackets are not a CJK/Latin boundary")
+    expect(insertingCJKLatinSpaces("日本語とSwift") == "日本語と Swift", "kana counts as CJK")
+    expect(
+        insertingCJKLatinSpaces("換行\nSwift") == "換行\nSwift",
+        "a line break already separates the two scripts"
+    )
+    let input = "我用Swift寫了3個檔案"
+    let spaced = insertingCJKLatinSpaces(input)
+    expect(spaced.replacingOccurrences(of: " ", with: "") == input,
+           "removing the inserted spaces returns the original text")
+}
+testCJKLatinSpacing()
+
+/// Boundary cases found in review of A-064.
+func testCJKSpacingBoundaries() {
+    expect(insertingCJKLatinSpaces("中é文") == "中 é 文", "accented Latin letters count as Latin")
+    expect(insertingCJKLatinSpaces("喝café好") == "喝 café 好", "a whole accented word is spaced once")
+    expect(insertingCJKLatinSpaces("A゠B") == "A゠B",
+           "the katakana double hyphen is punctuation, not kana")
+    expect(insertingCJKLatinSpaces("A・B") == "A・B",
+           "the katakana middle dot is punctuation, not kana")
+    expect(insertingCJKLatinSpaces("溫度25×30公分") == "溫度 25×30 公分",
+           "the multiplication sign is not a Latin letter")
+}
+testCJKSpacingBoundaries()

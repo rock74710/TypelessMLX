@@ -237,3 +237,70 @@ func testThreeHotkeysStayDistinct() {
 }
 testThreeHotkeysStayDistinct()
 print("TypelessCoreAIHotkeySupportTests passed")
+
+/// A tap shorter than the minimum press time must start nothing at all.
+func testMinimumPressThreshold() {
+    var state = HoldHotkeyState()
+    expect(state.armMinimumPress() == .armMinimumPress, "a key-down arms the minimum press timer")
+    expect(state.armMinimumPress() == .ignore, "a duplicate key-down while arming is ignored")
+    expect(state.release() == .discardShortPress, "a short tap starts nothing, so nothing is cancelled")
+    expect(state.release() == .ignore, "a release with no press is ignored")
+
+    var held = HoldHotkeyState()
+    expect(held.armMinimumPress() == .armMinimumPress, "the held press also arms first")
+    expect(held.minimumPressReached() == .startPreparation, "reaching the threshold permits recording")
+    expect(held.minimumPressReached() == .ignore, "the threshold fires once")
+    expect(held.startPreparation() == .startPreparation, "the caller then starts preparation")
+    expect(held.preparationCompleted() == .beginRecording, "preparation still leads to recording")
+    expect(held.release() == .stopRecording, "releasing a recording press stops it")
+
+    var cancelled = HoldHotkeyState()
+    _ = cancelled.armMinimumPress()
+    _ = cancelled.minimumPressReached()
+    _ = cancelled.startPreparation()
+    expect(cancelled.release() == .cancelPreparation,
+           "releasing during preparation still cancels the started task")
+
+    var reset = HoldHotkeyState()
+    _ = reset.armMinimumPress()
+    reset.reset()
+    expect(reset.armMinimumPress() == .armMinimumPress, "reset clears the arming phase")
+}
+testMinimumPressThreshold()
+
+/// Two presses within the window toggle recording; slower presses do not.
+func testDoubleTapDetector() {
+    var detector = DoubleTapDetector(window: 0.35)
+    expect(detector.press(at: 10) == .wait, "the first press waits for its pair")
+    expect(detector.press(at: 10.2) == .toggle, "a press inside the window completes the pair")
+    expect(detector.press(at: 10.3) == .wait,
+           "a third quick press starts a new pair rather than toggling again")
+    expect(detector.press(at: 10.4) == .toggle, "the fourth press completes the second pair")
+
+    var slow = DoubleTapDetector(window: 0.35)
+    expect(slow.press(at: 1) == .wait, "first press")
+    expect(slow.press(at: 2) == .wait, "a press after the window does not toggle")
+    expect(slow.press(at: 2.1) == .toggle, "it becomes the first press of the next pair")
+
+    var backwards = DoubleTapDetector(window: 0.35)
+    _ = backwards.press(at: 5)
+    expect(backwards.press(at: 4) == .wait, "a backwards clock never produces a toggle")
+
+    var cleared = DoubleTapDetector()
+    _ = cleared.press(at: 1)
+    cleared.reset()
+    expect(cleared.press(at: 1.1) == .wait, "reset drops the pending first press")
+}
+testDoubleTapDetector()
+
+/// Two different hotkeys must never complete one double tap between them.
+func testDoubleTapIsPerKey() {
+    var detector = DoubleTapDetector(window: 0.35)
+    expect(detector.press(at: 10, keyCode: 61) == .wait, "the dictation key waits for its pair")
+    expect(detector.press(at: 10.1, keyCode: 54) == .wait,
+           "a different key does not complete the dictation pair")
+    expect(detector.press(at: 10.2, keyCode: 54) == .toggle,
+           "the second key completes its own pair")
+    expect(detector.press(at: 10.3, keyCode: 61) == .wait, "the pair state is per key")
+}
+testDoubleTapIsPerKey()

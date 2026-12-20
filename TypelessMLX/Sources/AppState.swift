@@ -67,7 +67,18 @@ class AppState: ObservableObject {
         }
     }
     @AppStorage("language") var language: String = "auto"
-    @AppStorage("hotkeyMode") var hotkeyMode: String = "toggle"  // "toggle" or "hold"
+    @AppStorage("hotkeyMode") var hotkeyMode: String = "toggle"  // "toggle", "hold" or "doubleTap"
+    /// Shortest press that starts hold-to-talk recording (A-064).  A brief
+    /// brush against the modifier key starts nothing at all.
+    @AppStorage("hotkeyMinimumPressSeconds") var hotkeyMinimumPressSeconds: Double = 0.2 {
+        didSet {
+            let clamped = min(max(hotkeyMinimumPressSeconds, 0), 1)
+            if clamped != hotkeyMinimumPressSeconds { hotkeyMinimumPressSeconds = clamped }
+        }
+    }
+    /// Insert a space where Chinese meets Latin letters or digits (A-064).
+    /// Off by default, so an upgrade changes no delivered text.
+    @AppStorage("insertCJKLatinSpace") var insertCJKLatinSpace: Bool = false
     @AppStorage("maxHistoryCount") var maxHistoryCount: Int = 50
     @AppStorage("inputDeviceUID") var inputDeviceUID: String = ""  // empty = system default
     @AppStorage("breezePausePreview") var breezePausePreview = false

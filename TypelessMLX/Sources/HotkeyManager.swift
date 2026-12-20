@@ -59,6 +59,13 @@ class HotkeyManager {
     private var taskSourceBadge = "原"
     private var hotkeyCaptureIsActive = false
     private var holdHotkeyState = HoldHotkeyState()
+    /// Pairs two quick presses in double-tap mode (A-064).
+    private var doubleTapDetector = DoubleTapDetector()
+    /// Scheduled start of a hold-to-talk recording whose key is still down but
+    /// has not yet passed the minimum press time (A-064).
+    private var minimumPressWork: DispatchWorkItem?
+    /// Which key code armed `minimumPressWork`.
+    private var armedKeyCode: Int?
     private let lifecycle = DictationLifecycle()
     private var target: PasteTarget?
     private var taskModel: SpeechModel?
@@ -117,6 +124,14 @@ class HotkeyManager {
             pressedHotkeyKeyCodes.removeAll()
         }
         lock.unlock()
+        if active {
+            // A press being recorded as a new hotkey must not also start a
+            // pending hold-to-talk recording.
+            minimumPressWork?.cancel()
+            minimumPressWork = nil
+            holdHotkeyState.reset()
+            doubleTapDetector.reset()
+        }
     }
 
     @objc private func handleAudioDeviceLost() {
@@ -162,6 +177,8 @@ class HotkeyManager {
         )
         let isKeyPressed = definition.isKeyDown(for: modifierState)
         let mode = appState.hotkeyMode
+        // Seconds since system start, the same base as `systemUptime`.
+        let eventTime = event.timestamp
 
         lock.lock()
         guard !hotkeyCaptureIsActive else {
@@ -204,14 +221,41 @@ class HotkeyManager {
             if let activeRole, activeRole != role, currentlyRecording || processing { return }
 
             if mode == "hold" {
-                // Hold-to-talk: press=start, release=stop
+                // Hold-to-talk: press=start, release=stop.  The press must
+                // last the minimum time before anything observable starts.
                 if isKeyPressed && !currentlyRecording && !processing {
-                    self.startRecording(role: role, forHold: true)
+                    self.armHoldRecording(role: role, keyCode: definition.keyCode, appState: appState)
                 } else if !isKeyPressed {
+                    // Only the key that armed the timer may cancel it.  Another
+                    // hotkey's release must not abort a valid hold.
+                    if self.armedKeyCode == definition.keyCode {
+                        self.minimumPressWork?.cancel()
+                        self.minimumPressWork = nil
+                        self.armedKeyCode = nil
+                    } else if self.armedKeyCode != nil {
+                        return
+                    }
                     let action = self.holdHotkeyState.release()
-                    if action == .cancelPreparation {
+                    if action == .discardShortPress {
+                        logInfo("HotkeyManager", "Press shorter than the minimum; nothing started")
+                    } else if action == .cancelPreparation {
                         self.cancelCurrentTask()
                     } else if action == .stopRecording || (action == .ignore && currentlyRecording) {
+                        self.stopRecordingAndTranscribe()
+                    }
+                }
+            } else if mode == "doubleTap" {
+                // Two quick presses start, two more stop.  A single press is
+                // never enough, so a brush against the key does nothing.
+                if isKeyPressed {
+                    // The event's own timestamp is used, so a busy main thread
+                    // cannot turn two slow taps into one double tap.
+                    guard self.doubleTapDetector.press(
+                        at: eventTime, keyCode: definition.keyCode
+                    ) == .toggle else { return }
+                    if !currentlyRecording && !processing {
+                        self.startRecording(role: role)
+                    } else if currentlyRecording {
                         self.stopRecordingAndTranscribe()
                     }
                 }
@@ -227,6 +271,35 @@ class HotkeyManager {
                 // key-up (isKeyPressed=false) is ignored in toggle mode
             }
         }
+    }
+
+    /// Waits for the minimum press time before a hold-to-talk press starts
+    /// anything.  A shorter press leaves the microphone and the indicator
+    /// untouched, so an accidental brush costs the user nothing.
+    private func armHoldRecording(role: HotkeyRole, keyCode: Int, appState: AppState) {
+        let minimum = appState.hotkeyMinimumPressSeconds
+        guard minimum > 0 else {
+            startRecording(role: role, forHold: true)
+            return
+        }
+        guard holdHotkeyState.armMinimumPress() == .armMinimumPress else { return }
+        minimumPressWork?.cancel()
+        armedKeyCode = keyCode
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.minimumPressWork = nil
+            self.armedKeyCode = nil
+            self.lock.lock()
+            let stillPressed = self.pressedHotkeyKeyCodes.contains(keyCode)
+            self.lock.unlock()
+            guard stillPressed, self.holdHotkeyState.minimumPressReached() == .startPreparation else {
+                self.holdHotkeyState.reset()
+                return
+            }
+            self.startRecording(role: role, forHold: true)
+        }
+        minimumPressWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + minimum, execute: work)
     }
 
     private func startRecording(role: HotkeyRole = .dictation, forHold: Bool = false) {
@@ -660,7 +733,7 @@ class HotkeyManager {
         clearPreview()
         let finish: (String) -> Void = { [weak self] final in
             guard let self, self.lifecycle.isCurrent(id), self.lifecycle.phase == .refining else { return }
-            self.deliver(raw: raw, substituted: substituted, final: final, id: id)
+            self.deliver(raw: raw, substituted: substituted, final: final, id: id, applySpacing: true)
         }
         if appState.enableTextRefinement, #available(macOS 26, *) {
             refinementTask = Task {
@@ -679,7 +752,8 @@ class HotkeyManager {
                     if outcome.failure == .timeout { note = "標點整理逾時，已保留整理前文字。" }
                     else if outcome.failure != nil { note = "標點整理未通過或不可用，已保留整理前文字。" }
                     else { note = nil }
-                    self.deliver(raw: raw, substituted: substituted, final: outcome.text, id: id, note: note)
+                    self.deliver(raw: raw, substituted: substituted, final: outcome.text, id: id,
+                                 note: note, applySpacing: true)
                 }
             }
         } else { finish(beforeRefinement) }
@@ -720,8 +794,14 @@ class HotkeyManager {
         }
     }
 
-    private func deliver(raw: String, substituted: String, final: String, id: UUID, note: String? = nil) {
+    /// `applySpacing` is true only for ordinary dictation.  A stored snippet
+    /// must arrive exactly as the user saved it, and a translation is not
+    /// Chinese text, so neither is respaced.
+    private func deliver(raw: String, substituted: String, final rawFinal: String, id: UUID,
+                         note: String? = nil, applySpacing: Bool = false) {
         guard let appState, lifecycle.isCurrent(id) else { return }
+        let final = applySpacing && appState.insertCJKLatinSpace
+            ? insertingCJKLatinSpaces(rawFinal) : rawFinal
         logFinalLatency()
         lifecycle.transition(id, to: .awaitingInput)
         appState.setStatus(.awaitingInput)
@@ -994,6 +1074,9 @@ class HotkeyManager {
             isShowingLineReturnPrompt = false
         }
         holdHotkeyState.reset()
+        minimumPressWork?.cancel()
+        minimumPressWork = nil
+        doubleTapDetector.reset()
         taskAudioURL = nil; target = nil; retrySourceID = nil
     }
     deinit {

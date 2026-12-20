@@ -109,6 +109,17 @@ struct GeneralSettingsTab: View {
                 Picker("模式", selection: $appState.hotkeyMode) {
                     Text("切換模式（按一下開始，再按停止）").tag("toggle")
                     Text("按住模式（按住錄音，放開停止）").tag("hold")
+                    Text("雙擊模式（快速按兩下開始，再按兩下停止）").tag("doubleTap")
+                }
+
+                if appState.hotkeyMode == "hold" {
+                    Slider(value: $appState.hotkeyMinimumPressSeconds, in: 0...1, step: 0.05) {
+                        Text("最短按壓時間")
+                    }
+                    Text("按壓短於 \(appState.hotkeyMinimumPressSeconds, specifier: "%.2f") 秒不開始錄音。設為 0 表示不設門檻。")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
 
@@ -479,6 +490,11 @@ struct ModelSettingsTab: View {
                     .foregroundColor(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Toggle("移除語音猶豫詞（呃、嗯、啊⋯）", isOn: $appState.removeFillers)
+                Toggle("中文與英數字之間自動加空格", isOn: $appState.insertCJKLatinSpace)
+                Text("只加空格，不改動任何字。片語展開、翻譯輸出與語音指令不套用。")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             Section("人工錯詞對照") {
